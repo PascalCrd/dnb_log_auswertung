@@ -71,6 +71,8 @@ def index(request: Request):
         "date_from": request.query_params.get("date_from", ""),
         "date_to": request.query_params.get("date_to", ""),
         "dienst": request.query_params.get("dienst", ""),
+        "ua_group": request.query_params.get("ua_group", ""),
+        "ip": request.query_params.get("ip", ""),
         "grain": request.query_params.get("grain", "day"),
         "sort_by": request.query_params.get("sort_by", "req_total"),
         "sort_dir": request.query_params.get("sort_dir", "desc"),
@@ -82,6 +84,8 @@ def index(request: Request):
         requester_rows = repository.query_requester_summary(filters)
         status_rows = repository.query_status_summary(filters)
         import_rows = repository.list_processed_files()
+        load_peaks = repository.query_load_peaks(filters)
+        avg_per_minute = repository.query_avg_per_minute(filters)
         services = _merge_service_options()
     except Exception as exc:
         return HTMLResponse(
@@ -95,6 +99,8 @@ def index(request: Request):
         "requester_rows": requester_rows,
         "status_rows": status_rows,
         "import_rows": import_rows,
+        "load_peaks": load_peaks,
+        "avg_per_minute": avg_per_minute,
         "services": services,
         "filters": filters,
     }

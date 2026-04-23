@@ -6,253 +6,249 @@
     <title>DNB Log Auswertung</title>
     <style>
         :root {
-            --bg: #f4f6f8;
+            --bg: #f8fafc;
             --surface: #ffffff;
-            --surface-2: #f8fafc;
-            --border: #d7dde5;
-            --text: #1f2937;
-            --muted: #5b6470;
-            --primary: #0f5ea8;
-            --primary-hover: #0b4c89;
-            --ok: #dff3e4;
-            --warn: #fff4d6;
-            --error: #fde2e1;
-            --radius: 10px;
-            --shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+            --border: #e2e8f0;
+            --text: #1e293b;
+            --text-muted: #64748b;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --accent-bg: #eff6ff;
+            --ok: #dcfce7;
+            --warn: #fef9c3;
+            --error: #fee2e2;
+            --radius: 8px;
+            --shadow: 0 1px 3px rgba(0,0,0,0.1);
         }
 
-        * {
-            box-sizing: border-box;
-        }
+        * { box-sizing: border-box; }
 
         body {
             margin: 0;
-            font-family: Arial, sans-serif;
+            font-family: system-ui, -apple-system, sans-serif;
             background: var(--bg);
             color: var(--text);
+            line-height: 1.5;
         }
 
         .page {
-            max-width: 1500px;
+            max-width: 1600px;
             margin: 0 auto;
-            padding: 24px;
+            padding: 20px;
         }
 
         .header {
+            margin-bottom: 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+
+        .header h1 { margin: 0; font-size: 24px; color: var(--primary); }
+        .header p { margin: 4px 0 0 0; color: var(--text-muted); font-size: 14px; }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            gap: 4px;
+            border-bottom: 1px solid var(--border);
             margin-bottom: 20px;
+            overflow-x: auto;
+        }
+        .tab-btn {
+            padding: 10px 20px;
+            border: none;
+            background: none;
+            cursor: pointer;
+            font-weight: 500;
+            color: var(--text-muted);
+            border-bottom: 2px solid transparent;
+            white-space: nowrap;
+            transition: all 0.2s;
+        }
+        .tab-btn:hover { color: var(--text); background: var(--accent-bg); }
+        .tab-btn.active {
+            color: var(--primary);
+            border-bottom-color: var(--primary);
         }
 
-        .header h1 {
-            margin: 0 0 8px 0;
-            font-size: 30px;
-        }
-
-        .header p {
-            margin: 0;
-            color: var(--muted);
-        }
-
-        .panel {
+        /* Filter Bar */
+        .filter-panel {
             background: var(--surface);
             border: 1px solid var(--border);
             border-radius: var(--radius);
-            box-shadow: var(--shadow);
-            padding: 18px;
+            padding: 16px;
             margin-bottom: 20px;
+            box-shadow: var(--shadow);
         }
-
-        .panel h2 {
-            margin-top: 0;
-            margin-bottom: 14px;
-            font-size: 20px;
-        }
-
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-            gap: 12px;
-        }
-
-        .stat-card {
-            background: var(--surface-2);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            padding: 14px;
-        }
-
-        .stat-card .label {
-            font-size: 13px;
-            color: var(--muted);
-            margin-bottom: 6px;
-        }
-
-        .stat-card .value {
-            font-size: 24px;
-            font-weight: bold;
-        }
-
-        .form-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-            gap: 14px;
-            align-items: end;
-        }
-
-        .field {
+        .filter-grid {
             display: flex;
-            flex-direction: column;
-            gap: 6px;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: flex-end;
         }
-
-        label {
-            font-weight: bold;
-            font-size: 14px;
-        }
-
-        input, select, button {
-            font: inherit;
-        }
-
+        .field { display: flex; flex-direction: column; gap: 4px; }
+        .field label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
         input, select {
-            padding: 10px 12px;
+            padding: 8px 12px;
             border: 1px solid var(--border);
-            border-radius: 8px;
+            border-radius: 6px;
+            font-size: 14px;
             background: #fff;
-            color: var(--text);
         }
-
-        button {
-            padding: 11px 14px;
-            border: none;
-            border-radius: 8px;
+        button.primary {
             background: var(--primary);
             color: #fff;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
             cursor: pointer;
+            font-weight: 500;
+        }
+        button.primary:hover { background: var(--primary-hover); }
+        button.export-btn {
+            font-size: 12px;
+            padding: 4px 10px;
+            cursor: pointer;
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+        }
+        button.export-btn:hover {
+            background: var(--accent-bg);
         }
 
-        button:hover {
-            background: var(--primary-hover);
-        }
+        /* Content Areas */
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
 
-        .hint {
-            margin-top: 10px;
-            color: var(--muted);
-            font-size: 13px;
+        /* Tables */
+        .table-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            overflow: hidden;
+            box-shadow: var(--shadow);
         }
-
-        .section-header {
+        .table-header {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 12px;
-            margin-bottom: 12px;
-            flex-wrap: wrap;
+            background: #fcfcfd;
         }
-
-        .section-header p {
-            margin: 0;
-            color: var(--muted);
-        }
-
-        .table-wrap {
-            overflow-x: auto;
-        }
-
+        .table-header h2 { margin: 0; font-size: 16px; }
+        .table-wrap { overflow-x: auto; }
         table {
             width: 100%;
             border-collapse: collapse;
-            min-width: 900px;
+            font-size: 13px;
         }
-
-        th, td {
-            border: 1px solid var(--border);
+        th {
+            background: #f8fafc;
             padding: 10px 12px;
             text-align: left;
-            vertical-align: top;
-        }
-
-        th {
-            background: #eef2f6;
+            font-weight: 600;
+            border-bottom: 1px solid var(--border);
             white-space: nowrap;
         }
-
-        tbody tr:nth-child(even) {
-            background: #fbfcfd;
+        td {
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--border);
         }
-
-        .muted {
-            color: var(--muted);
-        }
-
-        .empty {
-            padding: 14px;
-            border: 1px dashed var(--border);
-            border-radius: 8px;
-            background: var(--surface-2);
-            color: var(--muted);
-        }
-
+        tbody tr:nth-child(even) { background: #fbfcfd; }
+        tbody tr:hover { background: var(--accent-bg); }
+        
+        .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .badge {
-            display: inline-block;
-            padding: 3px 8px;
-            border-radius: 999px;
-            font-size: 12px;
-            line-height: 1.4;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 500;
+            background: #e2e8f0;
+        }
+        .badge-ok { background: var(--ok); color: #166534; }
+        .badge-warn { background: var(--warn); color: #854d0e; }
+        .badge-error { background: var(--error); color: #991b1b; }
+
+        /* Chart Placeholder */
+        .chart-placeholder {
+            border: 2px dashed var(--border);
+            border-radius: var(--radius);
+            min-height: 120px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-muted);
+            background: #fafafa;
+            margin-bottom: 16px;
+            font-style: italic;
+        }
+
+        .empty { padding: 40px; text-align: center; color: var(--text-muted); }
+
+        th.sortable { cursor: pointer; user-select: none; }
+        th.sortable:hover { background: #edf2f7; }
+        th.sort-asc::after { content: " ▲"; color: var(--primary); font-size: 10px; }
+        th.sort-desc::after { content: " ▼"; color: var(--primary); font-size: 10px; }
+
+        /* Calendar styles */
+        .calendar-container {
+            background: var(--surface);
             border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px;
+            margin-bottom: 20px;
+            box-shadow: var(--shadow);
+            max-width: 400px;
+        }
+        .cal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            font-weight: bold;
+        }
+        .cal-header button {
+            background: none;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            cursor: pointer;
+            padding: 4px 8px;
+        }
+        .cal-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 4px;
+            text-align: center;
+            font-size: 13px;
+        }
+        .cal-day-name { font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+        .cal-cell {
+            padding: 8px 4px;
+            border-radius: 4px;
+            position: relative;
             background: #f1f5f9;
         }
-
-        .badge-ok {
-            background: var(--ok);
+        .cal-cell.data-green { background: #bbf7d0; cursor: pointer; }
+        .cal-cell.data-green:hover { background: #86efac; }
+        .cal-cell.data-red { background: #fecaca; }
+        .cal-cell.future-grey { background: #e2e8f0; color: #94a3b8; }
+        .cal-cell.today { border: 2px solid var(--primary); }
+        .cal-count {
+            position: absolute;
+            bottom: 2px;
+            right: 2px;
+            font-size: 9px;
+            background: rgba(0,0,0,0.1);
+            border-radius: 10px;
+            padding: 1px 4px;
         }
 
-        .badge-warn {
-            background: var(--warn);
-        }
-
-        .badge-error {
-            background: var(--error);
-        }
-
-        .toolbar {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
-            margin-top: 12px;
-        }
-
-        .toolbar a {
-            text-decoration: none;
-            color: var(--primary);
-            font-size: 14px;
-        }
-
-        @media (max-width: 900px) {
-            .page {
-                padding: 14px;
-            }
-
-            .header h1 {
-                font-size: 24px;
-            }
-        }
-
-        th.sortable {
-            cursor: pointer;
-            user-select: none;
-        }
-        th.sortable:hover {
-            background: #dfe6ee;
-        }
-        th.sort-asc::after {
-            content: " ▲";
-            font-size: 11px;
-            color: var(--primary);
-        }
-        th.sort-desc::after {
-            content: " ▼";
-            font-size: 11px;
-            color: var(--primary);
+        @media (max-width: 800px) {
+            .header { flex-direction: column; align-items: flex-start; gap: 12px; }
+            .filter-grid { flex-direction: column; align-items: stretch; }
         }
     </style>
 </head>
@@ -260,331 +256,509 @@
 <div class="page">
 
     <div class="header">
-        <h1>DNB Log Auswertung</h1>
-        <p>Browseransicht für Import-erfasste Logdaten</p>
+        <div>
+            <h1>DNB Log Auswertung</h1>
+            <p>Lokale Analyse der Webserver-Zugriffe</p>
+        </div>
+        <div class="badge">Datenstand: {{ import_rows[0].processed_at if import_rows else 'Keine Daten' }}</div>
     </div>
 
-    <div class="panel">
-        <h2>Filter</h2>
+    <div class="tabs" id="main-tabs">
+        <button class="tab-btn active" onclick="showTab('uebersicht')">Übersicht</button>
+        <button class="tab-btn" onclick="showTab('peaks')">Lastspitzen</button>
+        <button class="tab-btn" onclick="showTab('avg')">Durchschnitt</button>
+        <button class="tab-btn" onclick="showTab('requesters')">Anfragende</button>
+        <button class="tab-btn" onclick="showTab('status')">Statuscodes</button>
+        <button class="tab-btn" onclick="showTab('imports')">Importe</button>
+    </div>
+
+    <div class="filter-panel" id="global-filter">
         <form method="get" action="/">
-            <div class="form-grid">
+            <div class="filter-grid">
                 <div class="field">
                     <label for="date_from">Von</label>
                     <input type="date" id="date_from" name="date_from" value="{{ filters.date_from }}">
                 </div>
-
                 <div class="field">
                     <label for="date_to">Bis</label>
                     <input type="date" id="date_to" name="date_to" value="{{ filters.date_to }}">
                 </div>
-
                 <div class="field">
                     <label for="dienst">Dienst</label>
                     <select id="dienst" name="dienst">
-                        <option value="">Alle</option>
+                        <option value="">Alle Dienste</option>
                         {% for dienst in services %}
                         <option value="{{ dienst }}" {% if filters.dienst == dienst %}selected{% endif %}>{{ dienst }}</option>
                         {% endfor %}
                     </select>
                 </div>
-
                 <div class="field">
-                    <label for="grain">Gruppierung</label>
+                    <label for="grain">Zeitraum</label>
                     <select id="grain" name="grain">
+                        <option value="hour" {% if filters.grain == "hour" %}selected{% endif %}>Stunde</option>
                         <option value="day" {% if filters.grain == "day" %}selected{% endif %}>Tag</option>
                         <option value="week" {% if filters.grain == "week" %}selected{% endif %}>Woche</option>
                         <option value="month" {% if filters.grain == "month" %}selected{% endif %}>Monat</option>
                     </select>
                 </div>
-
                 <div class="field">
-                    <label for="sort_by">Sortieren nach</label>
-                    <select id="sort_by" name="sort_by">
-                        <option value="req_total" {% if filters.sort_by == "req_total" %}selected{% endif %}>Anfragen</option>
-                        <option value="dienst_name" {% if filters.sort_by == "dienst_name" %}selected{% endif %}>Dienst</option>
-                        <option value="zeitraum" {% if filters.sort_by == "zeitraum" %}selected{% endif %}>Zeitraum</option>
-                        <option value="max_per_minute" {% if filters.sort_by == "max_per_minute" %}selected{% endif %}>Max pro Minute</option>
-                        <option value="max_per_hour" {% if filters.sort_by == "max_per_hour" %}selected{% endif %}>Max pro Stunde</option>
-                    </select>
+                    <label for="ua_group">UA-Suche</label>
+                    <input type="text" id="ua_group" name="ua_group" value="{{ filters.ua_group }}" placeholder="z.B. Bot">
                 </div>
-
                 <div class="field">
-                    <label for="sort_dir">Richtung</label>
-                    <select id="sort_dir" name="sort_dir">
-                        <option value="desc" {% if filters.sort_dir == "desc" %}selected{% endif %}>Absteigend</option>
-                        <option value="asc" {% if filters.sort_dir == "asc" %}selected{% endif %}>Aufsteigend</option>
-                    </select>
+                    <label for="ip">IP-Suche</label>
+                    <input type="text" id="ip" name="ip" value="{{ filters.ip }}" placeholder="z.B. 193.">
                 </div>
-
-                <div class="field">
-                    <label for="limit">Limit</label>
-                    <input type="number" id="limit" name="limit" value="{{ filters.limit }}">
-                </div>
-
                 <div class="field">
                     <label>&nbsp;</label>
-                    <button type="submit">Anzeigen</button>
+                    <button type="submit" class="primary">Anwenden</button>
                 </div>
             </div>
         </form>
-
-        <div class="hint">
-            Hinweis: Die Datenbasis kommt weiterhin vollständig aus dem Backend; die Seite dient nur zur Filterung und Darstellung.
-        </div>
     </div>
 
-    <div class="panel">
-        <h2>Importierte Dateien</h2>
-        {% if import_rows %}
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Quelldatum</th>
-                        <th>Dateiname</th>
-                        <th>Log-Variante</th>
-                        <th>Importiert am</th>
-                    </tr>
-                </thead>
-                <tbody>
-                {% for row in import_rows %}
-                    <tr>
-                        <td>{{ row.source_date }}</td>
-                        <td>{{ row.filename }}</td>
-                        <td>{{ row.log_variant or '---' }}</td>
-                        <td>{{ row.processed_at }}</td>
-                    </tr>
-                {% endfor %}
-                </tbody>
-            </table>
+    <!-- Tab: Übersicht -->
+    <div id="content-uebersicht" class="tab-content active">
+        <div class="chart-placeholder" id="chart-uebersicht">
+            <span>Grafische Auswertung folgt</span>
         </div>
-        {% else %}
-        <div class="empty">Bisher wurden keine Log-Dateien importiert.</div>
-        {% endif %}
-    </div>
-
-    <div class="panel">
-        <h2>Uebersicht</h2>
-        <div class="stats-grid">
-            <div class="stat-card">
-                <div class="label">Dienste</div>
-                <div class="value">{{ services|length }}</div>
-            </div>
-            <div class="stat-card">
-                <div class="label">Service-Zeilen</div>
-                <div class="value">{{ service_rows|length }}</div>
-            </div>
-            <div class="stat-card">
-                <div class="label">Requester-Zeilen</div>
-                <div class="value">{{ requester_rows|length }}</div>
-            </div>
-            <div class="stat-card">
-                <div class="label">Status-Zeilen</div>
-                <div class="value">{{ status_rows|length }}</div>
-            </div>
-        </div>
-    </div>
-
-    <div class="panel">
-        <div class="section-header">
-            <div>
+        <div class="table-card">
+            <div class="table-header">
                 <h2>Zugriffe pro Dienst</h2>
-                <p>Aggregierte Hauptsicht für den schnellen Test der Anwendung</p>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button class="export-btn" onclick="exportTableToCSV('service-table', 'uebersicht')">CSV exportieren</button>
+                    <span class="badge">{{ service_rows|length }} Zeilen</span>
+                </div>
             </div>
-            <div style="display: flex; gap: 10px; align-items: center;">
-                <button onclick="exportTableToCSV('service-table', 'zugriffe_pro_dienst.csv')" style="background: #27ae60;">CSV exportieren</button>
-                <span class="badge">Zeilen: {{ service_rows|length }}</span>
+            <div class="table-wrap">
+                <table id="service-table">
+                    <thead>
+                        <tr>
+                            <th class="sortable">Zeitraum</th>
+                            <th class="sortable">Dienst</th>
+                            <th class="sortable">Kategorie</th>
+                            <th class="sortable num">Anfragen</th>
+                            <th class="sortable num">Bots</th>
+                            <th class="sortable num">KI</th>
+                            <th class="sortable num">Intern</th>
+                            <th class="sortable num">Bytes</th>
+                            <th class="sortable num">Peak/Min</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for row in service_rows %}
+                        <tr>
+                            <td>{{ row.zeitraum }}</td>
+                            <td>{{ row.dienst_name }}</td>
+                            <td>{{ row.kategorie }}</td>
+                            <td class="num">{{ row.req_total|format_number }}</td>
+                            <td class="num">{{ row.req_bot|format_number }}</td>
+                            <td class="num">{{ row.req_ki|format_number }}</td>
+                            <td class="num">{{ row.req_internal|format_number }}</td>
+                            <td class="num">{{ row.bytes_total|format_number }}</td>
+                            <td class="num">{{ row.max_per_minute|format_number }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% if not service_rows %}<div class="empty">Keine Daten gefunden.</div>{% endif %}
             </div>
         </div>
-
-        {% if service_rows %}
-        <div class="table-wrap">
-            <table id="service-table">
-                <thead>
-                    <tr>
-                        <th class="sortable">Zeitraum</th>
-                        <th class="sortable">Dienst</th>
-                        <th class="sortable">Kategorie</th>
-                        <th class="sortable">Anfragen</th>
-                        <th class="sortable">Bots</th>
-                        <th class="sortable">KI</th>
-                        <th class="sortable">Intern</th>
-                        <th class="sortable">Bytes</th>
-                        <th class="sortable">Max/Minute</th>
-                        <th class="sortable">Max/Stunde</th>
-                        <th class="sortable">Durchschnitt/Minute</th>
-                    </tr>
-                </thead>
-                <tbody>
-                {% for row in service_rows %}
-                    <tr>
-                        <td>{{ row.zeitraum }}</td>
-                        <td>{{ row.dienst_name }}</td>
-                        <td>{{ row.kategorie }}</td>
-                        <td>{{ row.req_total|format_number }}</td>
-                        <td>{{ row.req_bot|format_number }}</td>
-                        <td>{{ row.req_ki|format_number }}</td>
-                        <td>{{ row.req_internal|format_number }}</td>
-                        <td>{{ row.bytes_total|format_number }}</td>
-                        <td>{{ row.max_per_minute|format_number }}</td>
-                        <td>{{ row.max_per_hour|format_number }}</td>
-                        <td>{{ row.avg_per_minute_observed|format_number }}</td>
-                    </tr>
-                {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        {% else %}
-        <div class="empty">Keine Daten für "Zugriffe pro Dienst" gefunden.</div>
-        {% endif %}
     </div>
 
-    <div class="panel">
-        <div class="section-header">
-            <div>
+    <!-- Tab: Peaks -->
+    <div id="content-peaks" class="tab-content">
+        <div class="chart-placeholder" id="chart-peaks">
+            <span>Grafische Auswertung folgt</span>
+        </div>
+        <div class="table-card">
+            <div class="table-header">
+                <h2>Stündliche Lastspitzen</h2>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button class="export-btn" onclick="exportTableToCSV('peaks-table', 'lastspitzen')">CSV exportieren</button>
+                    <span class="badge">{{ load_peaks|length }} Zeilen</span>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table id="peaks-table">
+                    <thead>
+                        <tr>
+                            <th class="sortable">Dienst</th>
+                            <th class="sortable">Datum</th>
+                            <th class="sortable">Stunde</th>
+                            <th class="sortable num">Anfragen</th>
+                            <th class="sortable num">Peak RPS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for row in load_peaks %}
+                        <tr>
+                            <td>{{ row.dienst }}</td>
+                            <td>{{ row.source_date }}</td>
+                            <td>{{ row.stunde }}</td>
+                            <td class="num">{{ row.req_count|format_number }}</td>
+                            <td class="num">{{ row.peak_rps|format_number }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% if not load_peaks %}<div class="empty">Keine Daten gefunden.</div>{% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab: Avg -->
+    <div id="content-avg" class="tab-content">
+        <div class="table-card">
+            <div class="table-header">
+                <h2>Durchschnitt pro Minute</h2>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button class="export-btn" onclick="exportTableToCSV('avg-table', 'durchschnitt')">CSV exportieren</button>
+                    <span class="badge">{{ avg_per_minute|length }} Zeilen</span>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table id="avg-table">
+                    <thead>
+                        <tr>
+                            <th class="sortable">Dienst</th>
+                            <th class="sortable">Tag</th>
+                            <th class="sortable num">Anfragen gesamt</th>
+                            <th class="sortable num">Aktive Stunden</th>
+                            <th class="sortable num">Durchschnitt pro Minute</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for row in avg_per_minute %}
+                        <tr>
+                            <td>{{ row.dienst }}</td>
+                            <td>{{ row.tag }}</td>
+                            <td class="num">{{ row.req_total|format_number }}</td>
+                            <td class="num">{{ row.aktive_stunden|format_number }}</td>
+                            <td class="num">{{ row.avg_per_minute|format_number }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% if not avg_per_minute %}<div class="empty">Keine Daten gefunden.</div>{% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab: Requesters -->
+    <div id="content-requesters" class="tab-content">
+        <div class="table-card">
+            <div class="table-header">
                 <h2>Anfragergruppen</h2>
-                <p>Zum Prüfen von Bot-, KI- und sonstigen Gruppierungen</p>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button class="export-btn" onclick="exportTableToCSV('requesters-table', 'anfragende')">CSV exportieren</button>
+                    <span class="badge">{{ requester_rows|length }} Zeilen</span>
+                </div>
             </div>
-            <span class="badge">Zeilen: {{ requester_rows|length }}</span>
+            <div class="table-wrap">
+                <table id="requesters-table">
+                    <thead>
+                        <tr>
+                            <th class="sortable">Zeitraum</th>
+                            <th class="sortable">Dienst</th>
+                            <th class="sortable">Gruppe</th>
+                            <th class="sortable">Typ</th>
+                            <th class="sortable">KI</th>
+                            <th class="sortable num">Anfragen</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for row in requester_rows %}
+                        <tr>
+                            <td>{{ row.zeitraum }}</td>
+                            <td>{{ row.dienst_name }}</td>
+                            <td>{{ row.requester_group }}</td>
+                            <td><span class="badge">{{ row.requester_type }}</span></td>
+                            <td>
+                                {% if row.is_ki == "ja" %}
+                                    <span class="badge badge-warn">KI</span>
+                                {% else %}
+                                    <span class="badge">Nein</span>
+                                {% endif %}
+                            </td>
+                            <td class="num">{{ row.req_total|format_number }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% if not requester_rows %}<div class="empty">Keine Daten gefunden.</div>{% endif %}
+            </div>
         </div>
-
-        {% if requester_rows %}
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Zeitraum</th>
-                        <th>Dienst</th>
-                        <th>Gruppe</th>
-                        <th>Typ</th>
-                        <th>KI</th>
-                        <th>Anfragen</th>
-                    </tr>
-                </thead>
-                <tbody>
-                {% for row in requester_rows %}
-                    <tr>
-                        <td>{{ row.zeitraum }}</td>
-                        <td>{{ row.dienst_name }}</td>
-                        <td>{{ row.requester_group }}</td>
-                        <td>{{ row.requester_type }}</td>
-                        <td>
-                            {% if row.is_ki == "ja" %}
-                                <span class="badge badge-warn">ja</span>
-                            {% else %}
-                                <span class="badge">nein</span>
-                            {% endif %}
-                        </td>
-                        <td>{{ row.req_total|format_number }}</td>
-                    </tr>
-                {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        {% else %}
-        <div class="empty">Keine Daten für "Anfragergruppen" gefunden.</div>
-        {% endif %}
     </div>
 
-    <div class="panel">
-        <div class="section-header">
-            <div>
-                <h2>Statuscodes</h2>
-                <p>Zum fachlichen Testen der Statusverteilung</p>
+    <!-- Tab: Status -->
+    <div id="content-status" class="tab-content">
+        <div class="table-card">
+            <div class="table-header">
+                <h2>HTTP Statuscodes</h2>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button class="export-btn" onclick="exportTableToCSV('status-table', 'statuscodes')">CSV exportieren</button>
+                    <span class="badge">{{ status_rows|length }} Zeilen</span>
+                </div>
             </div>
-            <span class="badge">Zeilen: {{ status_rows|length }}</span>
+            <div class="table-wrap">
+                <table id="status-table">
+                    <thead>
+                        <tr>
+                            <th class="sortable">Zeitraum</th>
+                            <th class="sortable">Dienst</th>
+                            <th class="sortable">Code</th>
+                            <th class="sortable num">Anfragen</th>
+                            <th class="sortable">Klasse</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for row in status_rows %}
+                        <tr>
+                            <td>{{ row.zeitraum }}</td>
+                            <td>{{ row.dienst_name }}</td>
+                            <td>{{ row.status_code }}</td>
+                            <td class="num">{{ row.req_total|format_number }}</td>
+                            <td>
+                                {% if row.status_code >= 200 and row.status_code < 300 %}
+                                    <span class="badge badge-ok">2xx</span>
+                                {% elif row.status_code >= 400 and row.status_code < 500 %}
+                                    <span class="badge badge-warn">4xx</span>
+                                {% elif row.status_code >= 500 %}
+                                    <span class="badge badge-error">5xx</span>
+                                {% else %}
+                                    <span class="badge">{{ row.status_code // 100 }}xx</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% if not status_rows %}<div class="empty">Keine Daten gefunden.</div>{% endif %}
+            </div>
         </div>
+    </div>
 
-        {% if status_rows %}
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Zeitraum</th>
-                        <th>Dienst</th>
-                        <th>Statuscode</th>
-                        <th>Anfragen</th>
-                        <th>Klasse</th>
-                    </tr>
-                </thead>
-                <tbody>
-                {% for row in status_rows %}
-                    <tr>
-                        <td>{{ row.zeitraum }}</td>
-                        <td>{{ row.dienst_name }}</td>
-                        <td>{{ row.status_code }}</td>
-                        <td>{{ row.req_total|format_number }}</td>
-                        <td>
-                            {% if row.status_code >= 200 and row.status_code < 300 %}
-                                <span class="badge badge-ok">2xx</span>
-                            {% elif row.status_code >= 300 and row.status_code < 400 %}
-                                <span class="badge">3xx</span>
-                            {% elif row.status_code >= 400 and row.status_code < 500 %}
-                                <span class="badge badge-warn">4xx</span>
-                            {% elif row.status_code >= 500 %}
-                                <span class="badge badge-error">5xx</span>
-                            {% else %}
-                                <span class="badge">sonst</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                {% endfor %}
-                </tbody>
-            </table>
+    <!-- Tab: Imports -->
+    <div id="content-imports" class="tab-content">
+        <div class="calendar-container" id="imports-calendar">
+            <div class="cal-header">
+                <button onclick="changeCalMonth(-1)">&#8592;</button>
+                <span id="cal-month-label">Monat Jahr</span>
+                <button onclick="changeCalMonth(1)">&#8594;</button>
+            </div>
+            <div class="cal-grid">
+                <div class="cal-day-name">Mo</div>
+                <div class="cal-day-name">Di</div>
+                <div class="cal-day-name">Mi</div>
+                <div class="cal-day-name">Do</div>
+                <div class="cal-day-name">Fr</div>
+                <div class="cal-day-name">Sa</div>
+                <div class="cal-day-name">So</div>
+                <!-- calendar cells go here -->
+            </div>
         </div>
-        {% else %}
-        <div class="empty">Keine Daten für "Statuscodes" gefunden.</div>
-        {% endif %}
+        
+        <div class="table-card">
+            <div class="table-header">
+                <h2>Verarbeitete Log-Dateien</h2>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button class="export-btn" onclick="exportTableToCSV('imports-table', 'importe')">CSV exportieren</button>
+                    <span class="badge" id="imports-count-badge">{{ import_rows|length }} Zeilen</span>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table id="imports-table">
+                    <thead>
+                        <tr>
+                            <th class="sortable">Datum</th>
+                            <th class="sortable">Dateiname</th>
+                            <th class="sortable">Variante</th>
+                            <th class="sortable">Importiert am</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for row in import_rows %}
+                        <tr data-date="{{ row.source_date }}">
+                            <td>{{ row.source_date }}</td>
+                            <td>{{ row.filename }}</td>
+                            <td>{{ row.log_variant or '---' }}</td>
+                            <td>{{ row.processed_at }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% if not import_rows %}<div class="empty">Keine Importe vorhanden.</div>{% endif %}
+            </div>
+        </div>
     </div>
 
 </div>
 
 <script>
-    function exportTableToCSV(tableId, filename) {
-        const table = document.getElementById(tableId);
-        if (!table) return;
+    // Tab switching
+    function showTab(tabId) {
+        const btnMap = { 'uebersicht': 0, 'peaks': 1, 'avg': 2, 'requesters': 3, 'status': 4, 'imports': 5 };
+        const btns = document.querySelectorAll('.tab-btn');
+        btns.forEach(b => b.classList.remove('active'));
+        if (btns[btnMap[tabId]]) btns[btnMap[tabId]].classList.add('active');
 
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        document.getElementById('content-' + tabId).classList.add('active');
+
+        const filter = document.getElementById('global-filter');
+        filter.style.display = (tabId === 'imports') ? 'none' : 'block';
+
+        localStorage.setItem('dnb_active_tab', tabId);
+    }
+
+    // CSV export
+    function exportTableToCSV(tableId, prefix) {
+        const table = document.getElementById(tableId);
         let csv = [];
         const rows = table.querySelectorAll("tr");
-
         for (const row of rows) {
+            // Only export visible rows
+            if (row.style.display === 'none') continue;
+            
             const cols = row.querySelectorAll("td, th");
             const rowData = [];
             for (const col of cols) {
-                // Remove badges/inner tags for clean text
-                let text = col.innerText.trim().replace(/"/g, '""');
+                let text = col.innerText.trim().replace(/ ▲| ▼/g, '').replace(/"/g, '""');
                 if (text.includes(';')) text = `"${text}"`;
                 rowData.push(text);
             }
             csv.push(rowData.join(";"));
         }
-
-        const csvContent = "\uFEFF" + csv.join("\n");
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        
+        // Ensure format YYYY-MM-DD
+        const dateStr = new Date().toISOString().split('T')[0];
+        const filename = `dnb_${prefix}_${dateStr}.csv`;
+        
+        const blob = new Blob(["\uFEFF" + csv.join("\n")], { type: 'text/csv;charset=utf-8;' });
         const link = document.createElement("a");
-        const url = URL.createObjectURL(blob);
-        link.setAttribute("href", url);
+        link.setAttribute("href", URL.createObjectURL(blob));
         link.setAttribute("download", filename);
-        link.style.visibility = 'hidden';
-        document.body.appendChild(link);
         link.click();
-        document.body.removeChild(link);
+    }
+
+    // Data for Calendar
+    const importDates = {};
+    document.querySelectorAll('#imports-table tbody tr').forEach(tr => {
+        const d = tr.getAttribute('data-date');
+        if (d) {
+            importDates[d] = (importDates[d] || 0) + 1;
+        }
+    });
+
+    let currentCalDate = new Date();
+
+    function renderCalendar() {
+        const grid = document.querySelector('.cal-grid');
+        // Clear old cells
+        Array.from(grid.children).forEach(c => {
+            if (!c.classList.contains('cal-day-name')) c.remove();
+        });
+
+        const y = currentCalDate.getFullYear();
+        const m = currentCalDate.getMonth();
+        const firstDay = new Date(y, m, 1);
+        const lastDay = new Date(y, m + 1, 0);
+
+        // Monday is 1, Sunday is 0 -> shift
+        let startDay = firstDay.getDay() - 1;
+        if (startDay === -1) startDay = 6;
+
+        document.getElementById('cal-month-label').innerText = firstDay.toLocaleString('de-DE', { month: 'long', year: 'numeric' });
+
+        const today = new Date();
+        const todayStr = today.toISOString().split('T')[0];
+
+        // Fill empty spots before 1st
+        for (let i = 0; i < startDay; i++) {
+            const el = document.createElement('div');
+            grid.appendChild(el);
+        }
+
+        // Fill days
+        for (let i = 1; i <= lastDay.getDate(); i++) {
+            const dateObj = new Date(y, m, i);
+            const dateStr = dateObj.getFullYear() + '-' + String(dateObj.getMonth()+1).padStart(2, '0') + '-' + String(dateObj.getDate()).padStart(2, '0');
+            
+            const cell = document.createElement('div');
+            cell.className = 'cal-cell';
+            cell.innerText = i;
+
+            if (dateStr === todayStr) {
+                cell.classList.add('today');
+            }
+
+            if (importDates[dateStr]) {
+                cell.classList.add('data-green');
+                const countBadge = document.createElement('div');
+                countBadge.className = 'cal-count';
+                countBadge.innerText = importDates[dateStr];
+                cell.appendChild(countBadge);
+                
+                cell.onclick = () => filterImportsByDate(dateStr);
+            } else {
+                if (dateObj < new Date(today.setHours(0,0,0,0))) {
+                    cell.classList.add('data-red');
+                } else if (dateObj > today) {
+                    cell.classList.add('future-grey');
+                }
+            }
+
+            grid.appendChild(cell);
+        }
+    }
+
+    function changeCalMonth(delta) {
+        currentCalDate.setMonth(currentCalDate.getMonth() + delta);
+        renderCalendar();
+    }
+
+    let activeImportFilter = null;
+    function filterImportsByDate(dateStr) {
+        if (activeImportFilter === dateStr) {
+            // Unfilter
+            activeImportFilter = null;
+            document.querySelectorAll('#imports-table tbody tr').forEach(tr => tr.style.display = '');
+        } else {
+            // Filter
+            activeImportFilter = dateStr;
+            document.querySelectorAll('#imports-table tbody tr').forEach(tr => {
+                if (tr.getAttribute('data-date') === dateStr) {
+                    tr.style.display = '';
+                } else {
+                    tr.style.display = 'none';
+                }
+            });
+        }
+        // update badge
+        let visible = 0;
+        document.querySelectorAll('#imports-table tbody tr').forEach(tr => {
+            if(tr.style.display !== 'none') visible++;
+        });
+        document.getElementById('imports-count-badge').innerText = visible + ' Zeilen';
     }
 
     document.addEventListener('DOMContentLoaded', function() {
-        const getCellValue = (tr, idx) => tr.children[idx].innerText || tr.children[idx].textContent;
+        const savedTab = localStorage.getItem('dnb_active_tab') || 'uebersicht';
+        showTab(savedTab);
+        
+        renderCalendar();
 
+        // Sorting logic
+        const getCellValue = (tr, idx) => tr.children[idx].innerText || tr.children[idx].textContent;
         const parseVal = (v) => {
             const s = v.replace(/\./g, '').replace(',', '.').trim();
             return (s !== '' && !isNaN(s)) ? parseFloat(s) : v.toLowerCase();
         };
-
         const comparer = (idx, asc) => (a, b) => {
             const v1 = parseVal(getCellValue(a, idx));
             const v2 = parseVal(getCellValue(b, idx));
-            if (typeof v1 === 'number' && typeof v2 === 'number') {
-                return asc ? v1 - v2 : v2 - v1;
-            }
+            if (typeof v1 === 'number' && typeof v2 === 'number') return asc ? v1 - v2 : v2 - v1;
             return asc ? v1.toString().localeCompare(v2) : v2.toString().localeCompare(v1);
         };
 
@@ -592,18 +766,12 @@
             const table = th.closest('table');
             const tbody = table.querySelector('tbody');
             const idx = Array.from(th.parentNode.children).indexOf(th);
-            const asc = th.dataset.asc !== 'true'; // Toggle
-
-            Array.from(tbody.querySelectorAll('tr'))
-                .sort(comparer(idx, asc))
-                .forEach(tr => tbody.appendChild(tr));
-
-            // Reset indicators
+            const asc = th.dataset.asc !== 'true';
+            Array.from(tbody.querySelectorAll('tr')).sort(comparer(idx, asc)).forEach(tr => tbody.appendChild(tr));
             th.parentNode.querySelectorAll('th').forEach(h => {
                 h.classList.remove('sort-asc', 'sort-desc');
                 if (h !== th) delete h.dataset.asc;
             });
-
             th.dataset.asc = asc;
             th.classList.add(asc ? 'sort-asc' : 'sort-desc');
         }));

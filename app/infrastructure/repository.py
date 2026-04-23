@@ -50,6 +50,41 @@ class AnalyticsRepository:
                         conn.execute(f"ALTER TABLE processed_files ADD COLUMN {column_name} INTEGER DEFAULT 0")
 
             conn.execute("""
+                CREATE TABLE IF NOT EXISTS stats_hourly (
+                    ts_hour TEXT,
+                    dienst TEXT,
+                    source_date TEXT,
+                    kategorie TEXT,
+                    requester_group TEXT,
+                    status_code INTEGER DEFAULT 0,
+                    req_total INTEGER,
+                    req_bot INTEGER,
+                    req_ki INTEGER,
+                    req_internal INTEGER,
+                    bytes_total INTEGER,
+                    max_per_minute INTEGER DEFAULT 0,
+                    max_rps INTEGER DEFAULT 0,
+                    PRIMARY KEY (ts_hour, dienst, kategorie, requester_group, status_code)
+                )
+            """)
+
+            cols = [row[1] for row in conn.execute("PRAGMA table_info(stats_hourly)").fetchall()]
+            if "max_rps" not in cols:
+                conn.execute("ALTER TABLE stats_hourly ADD COLUMN max_rps INTEGER DEFAULT 0")
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS ip_hourly (
+                    ts_hour TEXT,
+                    dienst TEXT,
+                    source_date TEXT,
+                    ip TEXT,
+                    count INTEGER,
+                    max_rps INTEGER,
+                    PRIMARY KEY (ts_hour, dienst, ip)
+                )
+            """)
+
+            conn.execute("""
                 CREATE TABLE IF NOT EXISTS service_minutely (
                     ts_minute TEXT,
                     source_date TEXT,
@@ -142,16 +177,21 @@ class AnalyticsRepository:
         path_obj = Path(file_path)
         file_size = path_obj.stat().st_size
 
+        # Aggregations for the unified stats_hourly table
+        # Key: (ts_hour, dienst, source_date, kategorie, requester_group, status_code)
+        stats_hourly_data = defaultdict(lambda: {
+            "req_total": 0, "req_bot": 0, "req_ki": 0, "req_internal": 0, "bytes_total": 0, 
+            "minutes": defaultdict(int) # To calculate max_per_minute within this bucket
+        })
+        
+        ip_hourly_counts = defaultdict(int)
+        ip_hourly_rps = defaultdict(lambda: defaultdict(int))
+
+        # We keep the other daily tables for now as a fallback/secondary source if needed, 
+        # but stats_hourly is our new primary source.
         minute_stats = defaultdict(lambda: {
-            "req_total": 0,
-            "req_bot": 0,
-            "req_ki": 0,
-            "req_internal": 0,
-            "bytes_total": 0,
-            "status_2xx": 0,
-            "status_3xx": 0,
-            "status_4xx": 0,
-            "status_5xx": 0,
+            "req_total": 0, "req_bot": 0, "req_ki": 0, "req_internal": 0, "bytes_total": 0,
+            "status_2xx": 0, "status_3xx": 0, "status_4xx": 0, "status_5xx": 0,
         })
         requester_daily = defaultdict(int)
         network_daily = defaultdict(int)
@@ -159,85 +199,73 @@ class AnalyticsRepository:
 
         relevant_entries = 0
 
+        service_hourly_sec_counts = defaultdict(lambda: defaultdict(int))
+
         for entry in entries:
             if not entry.relevant:
                 continue
 
             relevant_entries += 1
+            ts_hour = entry.ts.strftime("%Y-%m-%d %H:00:00")
             ts_minute = entry.ts.strftime("%Y-%m-%d %H:%M:00")
+            ts_sec = entry.ts.strftime("%Y-%m-%d %H:%M:%S")
+            
+            service_hourly_sec_counts[(ts_hour, entry.service_name, source_date)][ts_sec] += 1
 
-            minute_key = (
-                ts_minute,
-                source_date,
-                entry.service_key,
-                entry.service_name,
-                entry.category,
-            )
-            minute_stats[minute_key]["req_total"] += 1
-            minute_stats[minute_key]["bytes_total"] += entry.bytes_
-
+            # stats_hourly
+            stats_key = (ts_hour, entry.service_name, source_date, entry.category, entry.requester_group, entry.status)
+            bucket = stats_hourly_data[stats_key]
+            bucket["req_total"] += 1
+            bucket["bytes_total"] += entry.bytes_
+            bucket["minutes"][ts_minute] += 1
+            
             if entry.requester_type in {"bot", "ki_bot"}:
-                minute_stats[minute_key]["req_bot"] += 1
+                bucket["req_bot"] += 1
             if entry.is_ki:
-                minute_stats[minute_key]["req_ki"] += 1
+                bucket["req_ki"] += 1
             if entry.internal:
-                minute_stats[minute_key]["req_internal"] += 1
+                bucket["req_internal"] += 1
+
+            # ip_hourly
+            ip_key = (ts_hour, entry.service_name, source_date, entry.ip)
+            ip_hourly_counts[ip_key] += 1
+            ip_hourly_rps[ip_key][ts_sec] += 1
+
+            # Legacy/Secondary aggregations
+            minute_key = (ts_minute, source_date, entry.service_key, entry.service_name, entry.category)
+            m_bucket = minute_stats[minute_key]
+            m_bucket["req_total"] += 1
+            m_bucket["bytes_total"] += entry.bytes_
+            if entry.requester_type in {"bot", "ki_bot"}: m_bucket["req_bot"] += 1
+            if entry.is_ki: m_bucket["req_ki"] += 1
+            if entry.internal: m_bucket["req_internal"] += 1
 
             status_hundred = entry.status // 100
-            if status_hundred == 2:
-                minute_stats[minute_key]["status_2xx"] += 1
-            elif status_hundred == 3:
-                minute_stats[minute_key]["status_3xx"] += 1
-            elif status_hundred == 4:
-                minute_stats[minute_key]["status_4xx"] += 1
-            elif status_hundred == 5:
-                minute_stats[minute_key]["status_5xx"] += 1
+            if status_hundred == 2: m_bucket["status_2xx"] += 1
+            elif status_hundred == 3: m_bucket["status_3xx"] += 1
+            elif status_hundred == 4: m_bucket["status_4xx"] += 1
+            elif status_hundred == 5: m_bucket["status_5xx"] += 1
 
-            requester_key = (
-                source_date,
-                entry.service_key,
-                entry.service_name,
-                entry.requester_group,
-                entry.requester_type,
-                1 if entry.is_ki else 0,
-            )
+            requester_key = (source_date, entry.service_key, entry.service_name, entry.requester_group, entry.requester_type, 1 if entry.is_ki else 0)
             requester_daily[requester_key] += 1
 
             if entry.ip_range:
-                network_key = (
-                    source_date,
-                    entry.service_key,
-                    entry.service_name,
-                    entry.ip_range,
-                )
+                network_key = (source_date, entry.service_key, entry.service_name, entry.ip_range)
                 network_daily[network_key] += 1
 
-            status_key = (
-                source_date,
-                entry.service_key,
-                entry.service_name,
-                entry.status,
-            )
+            status_key = (source_date, entry.service_key, entry.service_name, entry.status)
             status_daily[status_key] += 1
 
         daily_stats = defaultdict(lambda: {
-            "req_total": 0,
-            "req_bot": 0,
-            "req_ki": 0,
-            "req_internal": 0,
-            "bytes_total": 0,
-            "active_minutes": 0,
-            "observed_start": None,
-            "observed_end": None,
-            "max_per_minute": 0,
-            "hours": defaultdict(int),
+            "req_total": 0, "req_bot": 0, "req_ki": 0, "req_internal": 0, "bytes_total": 0,
+            "active_minutes": 0, "observed_start": None, "observed_end": None,
+            "max_per_minute": 0, "hours": defaultdict(int),
         })
 
         for (ts_minute, day, service_key, service_name, category), values in minute_stats.items():
             minute_dt = datetime.strptime(ts_minute, "%Y-%m-%d %H:%M:00")
             daily_key = (day, service_key, service_name, category)
             bucket = daily_stats[daily_key]
-
             bucket["req_total"] += values["req_total"]
             bucket["req_bot"] += values["req_bot"]
             bucket["req_ki"] += values["req_ki"]
@@ -245,16 +273,41 @@ class AnalyticsRepository:
             bucket["bytes_total"] += values["bytes_total"]
             bucket["active_minutes"] += 1
             bucket["max_per_minute"] = max(bucket["max_per_minute"], values["req_total"])
-
-            if bucket["observed_start"] is None or minute_dt < bucket["observed_start"]:
-                bucket["observed_start"] = minute_dt
-            if bucket["observed_end"] is None or minute_dt > bucket["observed_end"]:
-                bucket["observed_end"] = minute_dt
-
-            hour_key = ts_minute[:13]
-            bucket["hours"][hour_key] += values["req_total"]
+            if bucket["observed_start"] is None or minute_dt < bucket["observed_start"]: bucket["observed_start"] = minute_dt
+            if bucket["observed_end"] is None or minute_dt > bucket["observed_end"]: bucket["observed_end"] = minute_dt
+            bucket["hours"][ts_minute[:13]] += values["req_total"]
 
         with self._connect() as conn:
+            # Unified stats_hourly
+            stats_hourly_rows = []
+            for k, v in stats_hourly_data.items():
+                max_pm = max(v["minutes"].values()) if v["minutes"] else 0
+                max_rps = max(service_hourly_sec_counts[(k[0], k[1], k[2])].values()) if service_hourly_sec_counts[(k[0], k[1], k[2])] else 0
+                stats_hourly_rows.append((
+                    k[0], k[1], k[2], k[3], k[4], k[5],
+                    v["req_total"], v["req_bot"], v["req_ki"], v["req_internal"], v["bytes_total"], max_pm, max_rps
+                ))
+            
+            conn.executemany("""
+                INSERT OR REPLACE INTO stats_hourly (
+                    ts_hour, dienst, source_date, kategorie, requester_group, status_code,
+                    req_total, req_bot, req_ki, req_internal, bytes_total, max_per_minute, max_rps
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, stats_hourly_rows)
+
+            # ip_hourly
+            ip_hourly_rows = []
+            for (ts_hour, dienst, day, ip), count in ip_hourly_counts.items():
+                max_rps = max(ip_hourly_rps[(ts_hour, dienst, day, ip)].values()) if ip_hourly_rps[(ts_hour, dienst, day, ip)] else 0
+                ip_hourly_rows.append((ts_hour, dienst, day, ip, count, max_rps))
+            
+            conn.executemany("""
+                INSERT OR REPLACE INTO ip_hourly (ts_hour, dienst, source_date, ip, count, max_rps)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, ip_hourly_rows)
+
+            # Rest of the tables (Legacy)
             conn.executemany("""
                 INSERT OR REPLACE INTO service_minutely (
                     ts_minute, source_date, dienst_key, dienst_name, kategorie,
@@ -263,40 +316,14 @@ class AnalyticsRepository:
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, [
-                (
-                    ts_minute, day, service_key, service_name, category,
-                    values["req_total"], values["req_bot"], values["req_ki"], values["req_internal"], values["bytes_total"],
-                    values["status_2xx"], values["status_3xx"], values["status_4xx"], values["status_5xx"],
-                )
-                for (ts_minute, day, service_key, service_name, category), values in minute_stats.items()
+                (ts_m, d, dk, dn, cat, v["req_total"], v["req_bot"], v["req_ki"], v["req_internal"], v["bytes_total"], v["status_2xx"], v["status_3xx"], v["status_4xx"], v["status_5xx"])
+                for (ts_m, d, dk, dn, cat), v in minute_stats.items()
             ])
 
             service_daily_rows = []
             for (day, service_key, service_name, category), values in daily_stats.items():
-                observed_start = values["observed_start"]
-                observed_end = values["observed_end"]
-                if observed_start and observed_end:
-                    observed_minutes = int((observed_end - observed_start).total_seconds() / 60) + 1
-                else:
-                    observed_minutes = 0
-
-                max_per_hour = max(values["hours"].values()) if values["hours"] else 0
-
-                service_daily_rows.append((
-                    day,
-                    service_key,
-                    service_name,
-                    category,
-                    values["req_total"],
-                    values["req_bot"],
-                    values["req_ki"],
-                    values["req_internal"],
-                    values["bytes_total"],
-                    values["active_minutes"],
-                    observed_minutes,
-                    values["max_per_minute"],
-                    max_per_hour,
-                ))
+                dur = int((values["observed_end"] - values["observed_start"]).total_seconds() / 60) + 1 if values["observed_start"] else 0
+                service_daily_rows.append((day, service_key, service_name, category, values["req_total"], values["req_bot"], values["req_ki"], values["req_internal"], values["bytes_total"], values["active_minutes"], dur, values["max_per_minute"], max(values["hours"].values()) if values["hours"] else 0))
 
             conn.executemany("""
                 INSERT OR REPLACE INTO service_daily (
@@ -307,53 +334,11 @@ class AnalyticsRepository:
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, service_daily_rows)
 
-            conn.executemany("""
-                INSERT OR REPLACE INTO requester_daily (
-                    source_date, dienst_key, dienst_name, requester_group, requester_type, is_ki, req_total
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            """, [
-                (day, service_key, service_name, requester_group, requester_type, is_ki, total)
-                for (day, service_key, service_name, requester_group, requester_type, is_ki), total in requester_daily.items()
-            ])
+            conn.executemany("INSERT OR REPLACE INTO requester_daily VALUES (?, ?, ?, ?, ?, ?, ?)", [ (k[0], k[1], k[2], k[3], k[4], k[5], v) for k, v in requester_daily.items() ])
+            conn.executemany("INSERT OR REPLACE INTO network_daily VALUES (?, ?, ?, ?, ?)", [ (k[0], k[1], k[2], k[3], v) for k, v in network_daily.items() ])
+            conn.executemany("INSERT OR REPLACE INTO status_daily VALUES (?, ?, ?, ?, ?)", [ (k[0], k[1], k[2], k[3], v) for k, v in status_daily.items() ])
 
-            conn.executemany("""
-                INSERT OR REPLACE INTO network_daily (
-                    source_date, dienst_key, dienst_name, ip_range, req_total
-                )
-                VALUES (?, ?, ?, ?, ?)
-            """, [
-                (day, service_key, service_name, ip_range, total)
-                for (day, service_key, service_name, ip_range), total in network_daily.items()
-            ])
-
-            conn.executemany("""
-                INSERT OR REPLACE INTO status_daily (
-                    source_date, dienst_key, dienst_name, status_code, req_total
-                )
-                VALUES (?, ?, ?, ?, ?)
-            """, [
-                (day, service_key, service_name, status_code, total)
-                for (day, service_key, service_name, status_code), total in status_daily.items()
-            ])
-
-            conn.execute("""
-                INSERT INTO processed_files (
-                    filename, filesize, source_date, file_path, log_variant,
-                    parsed_entries, relevant_entries, parse_errors
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                path_obj.name,
-                file_size,
-                source_date,
-                str(path_obj),
-                log_variant,
-                len(entries),
-                relevant_entries,
-                parse_errors,
-            ))
-
+            conn.execute("INSERT INTO processed_files (filename, filesize, source_date, file_path, log_variant, parsed_entries, relevant_entries, parse_errors) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (path_obj.name, file_size, source_date, str(path_obj), log_variant, len(entries), relevant_entries, parse_errors))
             conn.commit()
 
     def _sanitize_limit(self, filters: dict) -> int:
@@ -363,13 +348,15 @@ class AnalyticsRepository:
             value = DEFAULT_WEB_LIMIT
         return max(1, min(value, 5000))
 
-    def _common_filters(self, filters: dict, date_column: str, service_column: str):
+    def _common_filters(self, filters: dict, date_column: str, service_column: str, group_column: str = None, ip_column: str = None):
         where_parts = []
         params = []
 
         date_from = (filters.get("date_from") or "").strip()
         date_to = (filters.get("date_to") or "").strip()
         dienst = (filters.get("dienst") or "").strip()
+        ua_group = (filters.get("ua_group") or "").strip()
+        ip = (filters.get("ip") or "").strip()
 
         if date_from:
             where_parts.append(f"{date_column} >= ?")
@@ -382,6 +369,14 @@ class AnalyticsRepository:
         if dienst:
             where_parts.append(f"{service_column} = ?")
             params.append(dienst)
+            
+        if ua_group and group_column:
+            where_parts.append(f"{group_column} LIKE ?")
+            params.append(f"%{ua_group}%")
+            
+        if ip and ip_column:
+            where_parts.append(f"{ip_column} LIKE ?")
+            params.append(f"%{ip}%")
 
         where_sql = ""
         if where_parts:
@@ -392,9 +387,11 @@ class AnalyticsRepository:
     def list_services(self) -> list[str]:
         with self._connect() as conn:
             rows = conn.execute("""
-                SELECT DISTINCT dienst_name
-                FROM service_daily
-                ORDER BY dienst_name
+                SELECT DISTINCT dienst
+                FROM stats_hourly
+                UNION
+                SELECT DISTINCT dienst_name FROM service_daily
+                ORDER BY 1
             """).fetchall()
         return [row[0] for row in rows]
 
@@ -402,101 +399,114 @@ class AnalyticsRepository:
         grain = (filters.get("grain") or "day").strip().lower()
         limit = self._sanitize_limit(filters)
 
-        allowed_sort = {
-            "zeitraum": "zeitraum",
-            "dienst_name": "dienst_name",
-            "kategorie": "kategorie",
-            "req_total": "req_total",
-            "req_bot": "req_bot",
-            "req_ki": "req_ki",
-            "req_internal": "req_internal",
-            "bytes_total": "bytes_total",
-            "max_per_minute": "max_per_minute",
-            "max_per_hour": "max_per_hour",
-            "avg_per_minute_observed": "avg_per_minute_observed",
-        }
-
-        sort_by = filters.get("sort_by") or "req_total"
-        sort_dir = (filters.get("sort_dir") or "desc").lower()
-        if sort_by not in allowed_sort:
-            sort_by = "req_total"
-        if sort_dir not in {"asc", "desc"}:
-            sort_dir = "desc"
-
-        if grain == "week":
-            period_expr = "substr(source_date, 1, 4) || '-KW' || printf('%02d', CAST(strftime('%W', source_date) AS INTEGER))"
+        if grain == "hour":
+            period_expr = "ts_hour"
+        elif grain == "week":
+            period_expr = "strftime('%Y-W%W', ts_hour)"
         elif grain == "month":
-            period_expr = "substr(source_date, 1, 7)"
+            period_expr = "strftime('%Y-%m', ts_hour)"
         else:
-            period_expr = "source_date"
+            period_expr = "strftime('%Y-%m-%d', ts_hour)"
 
-        where_sql, params = self._common_filters(filters, "source_date", "dienst_name")
+        where_sql, params = self._common_filters(filters, "source_date", "dienst", "requester_group")
 
         sql = f"""
             SELECT
                 {period_expr} AS zeitraum,
-                dienst_name,
+                dienst AS dienst_name,
                 kategorie,
                 SUM(req_total) AS req_total,
                 SUM(req_bot) AS req_bot,
                 SUM(req_ki) AS req_ki,
                 SUM(req_internal) AS req_internal,
                 SUM(bytes_total) AS bytes_total,
-                MAX(max_per_minute) AS max_per_minute,
-                MAX(max_per_hour) AS max_per_hour,
-                ROUND(CAST(SUM(req_total) AS REAL) / NULLIF(SUM(observed_minutes), 0), 2) AS avg_per_minute_observed
-            FROM service_daily
+                MAX(max_per_minute) AS max_per_minute
+            FROM stats_hourly
             {where_sql}
             GROUP BY zeitraum, dienst_name, kategorie
-            ORDER BY {allowed_sort[sort_by]} {sort_dir}, dienst_name ASC
+            ORDER BY req_total DESC
             LIMIT ?
         """
 
         with self._connect(row_factory=True) as conn:
             rows = conn.execute(sql, params + [limit]).fetchall()
-
         return [dict(row) for row in rows]
+
+    def query_load_peaks(self, filters: dict) -> list[dict]:
+        where_sql, params = self._common_filters(filters, "source_date", "dienst")
+        
+        sql = f"""
+            SELECT 
+                dienst,
+                source_date,
+                strftime('%H:00', ts_hour) AS stunde,
+                SUM(req_total) AS req_count,
+                MAX(max_rps) AS peak_rps
+            FROM stats_hourly
+            {where_sql}
+            GROUP BY dienst, source_date, ts_hour
+            ORDER BY req_count DESC
+            LIMIT 50
+        """
+        with self._connect(row_factory=True) as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [dict(row) for row in rows]
+
+    def query_avg_per_minute(self, filters: dict) -> list[dict]:
+        where_sql, params = self._common_filters(filters, "source_date", "dienst")
+        
+        sql = f"""
+            SELECT 
+                dienst,
+                source_date AS tag,
+                SUM(req_total) AS req_total,
+                COUNT(DISTINCT ts_hour) AS aktive_stunden
+            FROM stats_hourly
+            {where_sql}
+            GROUP BY dienst, source_date
+        """
+        with self._connect(row_factory=True) as conn:
+            rows = conn.execute(sql, params).fetchall()
+        
+        result = []
+        for row in rows:
+            d = dict(row)
+            if d["aktive_stunden"] > 0:
+                d["avg_per_minute"] = round(d["req_total"] / (d["aktive_stunden"] * 60), 2)
+            else:
+                d["avg_per_minute"] = 0
+            result.append(d)
+            
+        result.sort(key=lambda x: x["avg_per_minute"], reverse=True)
+        return result
 
     def query_requester_summary(self, filters: dict) -> list[dict]:
         grain = (filters.get("grain") or "day").strip().lower()
         limit = self._sanitize_limit(filters)
 
-        allowed_sort = {
-            "zeitraum": "zeitraum",
-            "dienst_name": "dienst_name",
-            "requester_group": "requester_group",
-            "requester_type": "requester_type",
-            "req_total": "req_total",
-        }
-
-        sort_by = filters.get("sort_by") or "req_total"
-        sort_dir = (filters.get("sort_dir") or "desc").lower()
-        if sort_by not in allowed_sort:
-            sort_by = "req_total"
-        if sort_dir not in {"asc", "desc"}:
-            sort_dir = "desc"
-
-        if grain == "week":
-            period_expr = "substr(source_date, 1, 4) || '-KW' || printf('%02d', CAST(strftime('%W', source_date) AS INTEGER))"
+        if grain == "hour":
+            period_expr = "ts_hour"
+        elif grain == "week":
+            period_expr = "strftime('%Y-W%W', ts_hour)"
         elif grain == "month":
-            period_expr = "substr(source_date, 1, 7)"
+            period_expr = "strftime('%Y-%m', ts_hour)"
         else:
-            period_expr = "source_date"
+            period_expr = "strftime('%Y-%m-%d', ts_hour)"
 
-        where_sql, params = self._common_filters(filters, "source_date", "dienst_name")
+        where_sql, params = self._common_filters(filters, "source_date", "dienst", "requester_group")
 
         sql = f"""
             SELECT
                 {period_expr} AS zeitraum,
-                dienst_name,
+                dienst AS dienst_name,
                 requester_group,
-                requester_type,
-                is_ki,
+                CASE WHEN SUM(req_ki) > 0 THEN 'ki_bot' ELSE 'unknown' END AS requester_type,
+                CASE WHEN SUM(req_ki) > 0 THEN 1 ELSE 0 END AS is_ki,
                 SUM(req_total) AS req_total
-            FROM requester_daily
+            FROM stats_hourly
             {where_sql}
-            GROUP BY zeitraum, dienst_name, requester_group, requester_type, is_ki
-            ORDER BY {allowed_sort[sort_by]} {sort_dir}, dienst_name ASC, requester_group ASC
+            GROUP BY zeitraum, dienst_name, requester_group
+            ORDER BY req_total DESC
             LIMIT ?
         """
 
@@ -514,39 +524,27 @@ class AnalyticsRepository:
         grain = (filters.get("grain") or "day").strip().lower()
         limit = self._sanitize_limit(filters)
 
-        allowed_sort = {
-            "zeitraum": "zeitraum",
-            "dienst_name": "dienst_name",
-            "status_code": "status_code",
-            "req_total": "req_total",
-        }
-
-        sort_by = filters.get("sort_by") or "req_total"
-        sort_dir = (filters.get("sort_dir") or "desc").lower()
-        if sort_by not in allowed_sort:
-            sort_by = "req_total"
-        if sort_dir not in {"asc", "desc"}:
-            sort_dir = "desc"
-
-        if grain == "week":
-            period_expr = "substr(source_date, 1, 4) || '-KW' || printf('%02d', CAST(strftime('%W', source_date) AS INTEGER))"
+        if grain == "hour":
+            period_expr = "ts_hour"
+        elif grain == "week":
+            period_expr = "strftime('%Y-W%W', ts_hour)"
         elif grain == "month":
-            period_expr = "substr(source_date, 1, 7)"
+            period_expr = "strftime('%Y-%m', ts_hour)"
         else:
-            period_expr = "source_date"
+            period_expr = "strftime('%Y-%m-%d', ts_hour)"
 
-        where_sql, params = self._common_filters(filters, "source_date", "dienst_name")
+        where_sql, params = self._common_filters(filters, "source_date", "dienst", "requester_group")
 
         sql = f"""
             SELECT
                 {period_expr} AS zeitraum,
-                dienst_name,
+                dienst AS dienst_name,
                 status_code,
                 SUM(req_total) AS req_total
-            FROM status_daily
+            FROM stats_hourly
             {where_sql}
             GROUP BY zeitraum, dienst_name, status_code
-            ORDER BY {allowed_sort[sort_by]} {sort_dir}, dienst_name ASC, status_code ASC
+            ORDER BY req_total DESC
             LIMIT ?
         """
 

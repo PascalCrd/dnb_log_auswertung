@@ -86,7 +86,7 @@ def read_log_file(path: Path) -> tuple[list[LogEntry], int]:
                     path=req_path,
                     status=int(match.group(5)),
                     bytes_=bytes_value,
-                    ua=match.group(8),
+                    user_agent=match.group(8),
                     duration=duration,
                     local_ip=local_ip,
                 )
