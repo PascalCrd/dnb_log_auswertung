@@ -4,7 +4,7 @@ from fastapi import FastAPI, Request, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from app.domain.service_catalog import get_all_service_names
+from app.domain.service_catalog import get_required_service_names
 from app.infrastructure.repository import AnalyticsRepository
 from app.infrastructure.settings import DB_NAME
 
@@ -31,21 +31,22 @@ templates.env.filters["format_number"] = format_number
 
 
 def _merge_service_options() -> list[str]:
-    fixed_services = get_all_service_names()
+    mandatory = get_required_service_names()
     db_services = repository.list_services()
 
-    merged = []
-    seen = set()
+    other = []
+    seen = set(mandatory)
 
-    for value in fixed_services + db_services:
-        if not value:
-            continue
-        if value in seen:
+    for value in db_services:
+        if not value or value in seen:
             continue
         seen.add(value)
-        merged.append(value)
+        other.append(value)
 
-    return merged
+    other.sort()
+
+    # We return a list with a special separator marker
+    return mandatory + ["---"] + other
 
 
 @app.get("/health", response_class=HTMLResponse)

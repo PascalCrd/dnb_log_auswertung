@@ -250,6 +250,69 @@
             .header { flex-direction: column; align-items: flex-start; gap: 12px; }
             .filter-grid { flex-direction: column; align-items: stretch; }
         }
+
+        /* Custom Searchable Dropdown */
+        .search-select {
+            position: relative;
+            width: 220px;
+        }
+        .search-select input {
+            width: 100%;
+            padding-right: 30px;
+        }
+        .search-select .chevron {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            pointer-events: none;
+            color: var(--text-muted);
+            font-size: 10px;
+        }
+        .dropdown-list {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            width: 100%;
+            max-height: 300px;
+            overflow-y: auto;
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            margin-top: 4px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+            z-index: 50;
+            display: none;
+        }
+        .dropdown-list.show {
+            display: block;
+        }
+        .dropdown-option {
+            padding: 8px 12px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .dropdown-option:hover, .dropdown-option.highlight {
+            background: var(--accent-bg);
+            color: var(--primary);
+        }
+        .dropdown-option.selected {
+            background: var(--primary);
+            color: #fff;
+        }
+        .dropdown-separator {
+            height: 1px;
+            background: var(--border);
+            margin: 4px 0;
+        }
+        .dropdown-header {
+            padding: 4px 12px;
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text-muted);
+            background: #f8fafc;
+            text-transform: uppercase;
+        }
     </style>
 </head>
 <body>
@@ -284,13 +347,29 @@
                     <input type="date" id="date_to" name="date_to" value="{{ filters.date_to }}">
                 </div>
                 <div class="field">
-                    <label for="dienst">Dienst</label>
-                    <select id="dienst" name="dienst">
-                        <option value="">Alle Dienste</option>
-                        {% for dienst in services %}
-                        <option value="{{ dienst }}" {% if filters.dienst == dienst %}selected{% endif %}>{{ dienst }}</option>
-                        {% endfor %}
-                    </select>
+                    <label for="service-search">Dienst</label>
+                    <div class="search-select" id="service-select-container">
+                        <input type="text" id="service-search" placeholder="Alle Dienste" 
+                               value="{{ filters.dienst }}" autocomplete="off"
+                               aria-expanded="false" aria-haspopup="listbox" role="combobox">
+                        <input type="hidden" name="dienst" id="dienst-hidden" value="{{ filters.dienst }}">
+                        <span class="chevron">▼</span>
+                        <div class="dropdown-list" id="service-listbox" role="listbox">
+                            <div class="dropdown-option {% if not filters.dienst %}selected{% endif %}" role="option" data-value="">Alle Dienste</div>
+                            <div class="dropdown-header">Pflichtdienste</div>
+                            {% set current_group = 'mandatory' %}
+                            {% for dienst in services %}
+                                {% if dienst == "---" %}
+                                    <div class="dropdown-separator"></div>
+                                    <div class="dropdown-header">Weitere vHosts</div>
+                                    {% set current_group = 'other' %}
+                                {% else %}
+                                    <div class="dropdown-option {% if filters.dienst == dienst %}selected{% endif %}" 
+                                         role="option" data-value="{{ dienst }}">{{ dienst }}</div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    </div>
                 </div>
                 <div class="field">
                     <label for="grain">Zeitraum</label>
@@ -805,6 +884,147 @@
             th.dataset.asc = asc;
             th.classList.add(asc ? 'sort-asc' : 'sort-desc');
         }));
+
+        // --- Searchable Dropdown Logic ---
+        const searchInput = document.getElementById('service-search');
+        const hiddenInput = document.getElementById('dienst-hidden');
+        const listbox = document.getElementById('service-listbox');
+        const options = Array.from(listbox.querySelectorAll('.dropdown-option'));
+        let highlightedIndex = -1;
+
+        function updateListbox(filterText) {
+            const filter = filterText.toLowerCase();
+            let visibleCount = 0;
+            
+            // Filter options
+            options.forEach(opt => {
+                const text = opt.innerText.toLowerCase();
+                const matches = text.includes(filter);
+                opt.style.display = matches ? 'block' : 'none';
+                if (matches) visibleCount++;
+            });
+
+            // Hide/Show headers and separators based on visible children
+            const children = Array.from(listbox.children);
+            let currentHeader = null;
+            let hasVisibleInGroup = false;
+
+            children.forEach(child => {
+                if (child.classList.contains('dropdown-header')) {
+                    if (currentHeader && !hasVisibleInGroup) {
+                        currentHeader.style.display = 'none';
+                    }
+                    currentHeader = child;
+                    hasVisibleInGroup = false;
+                    child.style.display = 'block';
+                } else if (child.classList.contains('dropdown-option')) {
+                    if (child.style.display !== 'none') {
+                        hasVisibleInGroup = true;
+                    }
+                } else if (child.classList.contains('dropdown-separator')) {
+                    child.style.display = 'block'; // reset
+                }
+            });
+            // Handle last group
+            if (currentHeader && !hasVisibleInGroup) {
+                currentHeader.style.display = 'none';
+            }
+
+            // Cleanup separators: hide if preceding or following header is hidden or no items between
+            // Simple approach: if a header is hidden, hide the separator before it
+            let lastVisibleWasHeader = false;
+            children.forEach((child, idx) => {
+                if (child.style.display === 'none') return;
+                
+                if (child.classList.contains('dropdown-separator')) {
+                    const prev = children[idx-1];
+                    const next = children[idx+1];
+                    if ((prev && prev.style.display === 'none') || (next && next.style.display === 'none')) {
+                        child.style.display = 'none';
+                    }
+                }
+            });
+        }
+
+        function showListbox() {
+            listbox.classList.add('show');
+            searchInput.setAttribute('aria-expanded', 'true');
+            highlightedIndex = -1;
+            options.forEach(opt => opt.classList.remove('highlight'));
+        }
+
+        function hideListbox() {
+            listbox.classList.remove('show');
+            searchInput.setAttribute('aria-expanded', 'false');
+        }
+
+        function selectOption(opt) {
+            const val = opt.getAttribute('data-value');
+            const text = opt.innerText;
+            
+            hiddenInput.value = val;
+            searchInput.value = text === 'Alle Dienste' ? '' : text;
+            
+            options.forEach(o => o.classList.remove('selected'));
+            opt.classList.add('selected');
+            
+            hideListbox();
+            // Optional: Auto-submit form on selection
+            searchInput.closest('form').submit();
+        }
+
+        searchInput.addEventListener('focus', () => {
+            updateListbox(searchInput.value);
+            showListbox();
+        });
+
+        searchInput.addEventListener('input', () => {
+            updateListbox(searchInput.value);
+            if (!listbox.classList.contains('show')) showListbox();
+        });
+
+        searchInput.addEventListener('keydown', (e) => {
+            const visibleOptions = options.filter(opt => opt.style.display !== 'none');
+            
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (!listbox.classList.contains('show')) {
+                    showListbox();
+                } else {
+                    highlightedIndex = (highlightedIndex + 1) % visibleOptions.length;
+                    visibleOptions.forEach((opt, i) => {
+                        opt.classList.toggle('highlight', i === highlightedIndex);
+                        if (i === highlightedIndex) opt.scrollIntoView({ block: 'nearest' });
+                    });
+                }
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (listbox.classList.contains('show')) {
+                    highlightedIndex = (highlightedIndex - 1 + visibleOptions.length) % visibleOptions.length;
+                    visibleOptions.forEach((opt, i) => {
+                        opt.classList.toggle('highlight', i === highlightedIndex);
+                        if (i === highlightedIndex) opt.scrollIntoView({ block: 'nearest' });
+                    });
+                }
+            } else if (e.key === 'Enter') {
+                if (listbox.classList.contains('show') && highlightedIndex >= 0) {
+                    e.preventDefault();
+                    selectOption(visibleOptions[highlightedIndex]);
+                }
+            } else if (e.key === 'Escape') {
+                hideListbox();
+            }
+        });
+
+        options.forEach(opt => {
+            opt.addEventListener('click', () => selectOption(opt));
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!document.getElementById('service-select-container').contains(e.target)) {
+                hideListbox();
+            }
+        });
     });
 </script>
 </body>
