@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DNB Log Auswertung</title>
+    <style>
+        :root {
+            --bg: #f4f6f8;
+            --surface: #ffffff;
+            --surface-2: #f8fafc;
+            --border: #d7dde5;
+            --text: #1f2937;
+            --muted: #5b6470;
+            --primary: #0f5ea8;
+            --primary-hover: #0b4c89;
+            --ok: #dff3e4;
+            --warn: #fff4d6;
+            --error: #fde2e1;
+            --radius: 10px;
+            --shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        .page {
+            max-width: 1500px;
+            margin: 0 auto;
+            padding: 24px;
+        }
+
+        .header {
+            margin-bottom: 20px;
+        }
+
+        .header h1 {
+            margin: 0 0 8px 0;
+            font-size: 30px;
+        }
+
+        .header p {
+            margin: 0;
+            color: var(--muted);
+        }
+
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            padding: 18px;
+            margin-bottom: 20px;
+        }
+
+        .panel h2 {
+            margin-top: 0;
+            margin-bottom: 14px;
+            font-size: 20px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+        }
+
+        .stat-card {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 14px;
+        }
+
+        .stat-card .label {
+            font-size: 13px;
+            color: var(--muted);
+            margin-bottom: 6px;
+        }
+
+        .stat-card .value {
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 14px;
+            align-items: end;
+        }
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        label {
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        input, select, button {
+            font: inherit;
+        }
+
+        input, select {
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: #fff;
+            color: var(--text);
+        }
+
+        button {
+            padding: 11px 14px;
+            border: none;
+            border-radius: 8px;
+            background: var(--primary);
+            color: #fff;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: var(--primary-hover);
+        }
+
+        .hint {
+            margin-top: 10px;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+
+        .section-header p {
+            margin: 0;
+            color: var(--muted);
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 900px;
+        }
+
+        th, td {
+            border: 1px solid var(--border);
+            padding: 10px 12px;
+            text-align: left;
+            vertical-align: top;
+        }
+
+        th {
+            background: #eef2f6;
+            white-space: nowrap;
+        }
+
+        tbody tr:nth-child(even) {
+            background: #fbfcfd;
+        }
+
+        .muted {
+            color: var(--muted);
+        }
+
+        .empty {
+            padding: 14px;
+            border: 1px dashed var(--border);
+            border-radius: 8px;
+            background: var(--surface-2);
+            color: var(--muted);
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 999px;
+            font-size: 12px;
+            line-height: 1.4;
+            border: 1px solid var(--border);
+            background: #f1f5f9;
+        }
+
+        .badge-ok {
+            background: var(--ok);
+        }
+
+        .badge-warn {
+            background: var(--warn);
+        }
+
+        .badge-error {
+            background: var(--error);
+        }
+
+        .toolbar {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 12px;
+        }
+
+        .toolbar a {
+            text-decoration: none;
+            color: var(--primary);
+            font-size: 14px;
+        }
+
+        @media (max-width: 900px) {
+            .page {
+                padding: 14px;
+            }
+
+            .header h1 {
+                font-size: 24px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="page">
+
+    <div class="header">
+        <h1>DNB Log Auswertung</h1>
+        <p>Browseransicht für Import-erfasste Logdaten</p>
+    </div>
+
+    <div class="panel">
+        <h2>Filter</h2>
+        <form method="get" action="/">
+            <div class="form-grid">
+                <div class="field">
+                    <label for="date_from">Von</label>
+                    <input type="date" id="date_from" name="date_from" value="{{ filters.date_from }}">
+                </div>
+
+                <div class="field">
+                    <label for="date_to">Bis</label>
+                    <input type="date" id="date_to" name="date_to" value="{{ filters.date_to }}">
+                </div>
+
+                <div class="field">
+                    <label for="dienst">Dienst</label>
+                    <select id="dienst" name="dienst">
+                        <option value="">Alle</option>
+                        {% for dienst in services %}
+                        <option value="{{ dienst }}" {% if filters.dienst == dienst %}selected{% endif %}>{{ dienst }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="grain">Gruppierung</label>
+                    <select id="grain" name="grain">
+                        <option value="day" {% if filters.grain == "day" %}selected{% endif %}>Tag</option>
+                        <option value="week" {% if filters.grain == "week" %}selected{% endif %}>Woche</option>
+                        <option value="month" {% if filters.grain == "month" %}selected{% endif %}>Monat</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="sort_by">Sortieren nach</label>
+                    <select id="sort_by" name="sort_by">
+                        <option value="req_total" {% if filters.sort_by == "req_total" %}selected{% endif %}>Anfragen</option>
+                        <option value="dienst_name" {% if filters.sort_by == "dienst_name" %}selected{% endif %}>Dienst</option>
+                        <option value="zeitraum" {% if filters.sort_by == "zeitraum" %}selected{% endif %}>Zeitraum</option>
+                        <option value="max_per_minute" {% if filters.sort_by == "max_per_minute" %}selected{% endif %}>Max pro Minute</option>
+                        <option value="max_per_hour" {% if filters.sort_by == "max_per_hour" %}selected{% endif %}>Max pro Stunde</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="sort_dir">Richtung</label>
+                    <select id="sort_dir" name="sort_dir">
+                        <option value="desc" {% if filters.sort_dir == "desc" %}selected{% endif %}>Absteigend</option>
+                        <option value="asc" {% if filters.sort_dir == "asc" %}selected{% endif %}>Aufsteigend</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="limit">Limit</label>
+                    <input type="number" id="limit" name="limit" value="{{ filters.limit }}">
+                </div>
+
+                <div class="field">
+                    <label>&nbsp;</label>
+                    <button type="submit">Anzeigen</button>
+                </div>
+            </div>
+        </form>
+
+        <div class="hint">
+            Hinweis: Die Datenbasis kommt weiterhin vollständig aus dem Backend; die Seite dient nur zur Filterung und Darstellung.
+        </div>
+    </div>
+
+    <div class="panel">
+        <h2>Uebersicht</h2>
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="label">Dienste</div>
+                <div class="value">{{ services|length }}</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Service-Zeilen</div>
+                <div class="value">{{ service_rows|length }}</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Requester-Zeilen</div>
+                <div class="value">{{ requester_rows|length }}</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Status-Zeilen</div>
+                <div class="value">{{ status_rows|length }}</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="section-header">
+            <div>
+                <h2>Zugriffe pro Dienst</h2>
+                <p>Aggregierte Hauptsicht für den schnellen Test der Anwendung</p>
+            </div>
+            <span class="badge">Zeilen: {{ service_rows|length }}</span>
+        </div>
+
+        {% if service_rows %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Zeitraum</th>
+                        <th>Dienst</th>
+                        <th>Kategorie</th>
+                        <th>Anfragen</th>
+                        <th>Bots</th>
+                        <th>KI</th>
+                        <th>Intern</th>
+                        <th>Bytes</th>
+                        <th>Max/Minute</th>
+                        <th>Max/Stunde</th>
+                        <th>Durchschnitt/Minute</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for row in service_rows %}
+                    <tr>
+                        <td>{{ row.zeitraum }}</td>
+                        <td>{{ row.dienst_name }}</td>
+                        <td>{{ row.kategorie }}</td>
+                        <td>{{ row.req_total }}</td>
+                        <td>{{ row.req_bot }}</td>
+                        <td>{{ row.req_ki }}</td>
+                        <td>{{ row.req_internal }}</td>
+                        <td>{{ row.bytes_total }}</td>
+                        <td>{{ row.max_per_minute }}</td>
+                        <td>{{ row.max_per_hour }}</td>
+                        <td>{{ row.avg_per_minute_observed }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty">Keine Daten für "Zugriffe pro Dienst" gefunden.</div>
+        {% endif %}
+    </div>
+
+    <div class="panel">
+        <div class="section-header">
+            <div>
+                <h2>Anfragergruppen</h2>
+                <p>Zum Prüfen von Bot-, KI- und sonstigen Gruppierungen</p>
+            </div>
+            <span class="badge">Zeilen: {{ requester_rows|length }}</span>
+        </div>
+
+        {% if requester_rows %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Zeitraum</th>
+                        <th>Dienst</th>
+                        <th>Gruppe</th>
+                        <th>Typ</th>
+                        <th>KI</th>
+                        <th>Anfragen</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for row in requester_rows %}
+                    <tr>
+                        <td>{{ row.zeitraum }}</td>
+                        <td>{{ row.dienst_name }}</td>
+                        <td>{{ row.requester_group }}</td>
+                        <td>{{ row.requester_type }}</td>
+                        <td>
+                            {% if row.is_ki == "ja" %}
+                                <span class="badge badge-warn">ja</span>
+                            {% else %}
+                                <span class="badge">nein</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ row.req_total }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty">Keine Daten für "Anfragergruppen" gefunden.</div>
+        {% endif %}
+    </div>
+
+    <div class="panel">
+        <div class="section-header">
+            <div>
+                <h2>Statuscodes</h2>
+                <p>Zum fachlichen Testen der Statusverteilung</p>
+            </div>
+            <span class="badge">Zeilen: {{ status_rows|length }}</span>
+        </div>
+
+        {% if status_rows %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Zeitraum</th>
+                        <th>Dienst</th>
+                        <th>Statuscode</th>
+                        <th>Anfragen</th>
+                        <th>Klasse</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for row in status_rows %}
+                    <tr>
+                        <td>{{ row.zeitraum }}</td>
+                        <td>{{ row.dienst_name }}</td>
+                        <td>{{ row.status_code }}</td>
+                        <td>{{ row.req_total }}</td>
+                        <td>
+                            {% if row.status_code >= 200 and row.status_code < 300 %}
+                                <span class="badge badge-ok">2xx</span>
+                            {% elif row.status_code >= 300 and row.status_code < 400 %}
+                                <span class="badge">3xx</span>
+                            {% elif row.status_code >= 400 and row.status_code < 500 %}
+                                <span class="badge badge-warn">4xx</span>
+                            {% elif row.status_code >= 500 %}
+                                <span class="badge badge-error">5xx</span>
+                            {% else %}
+                                <span class="badge">sonst</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty">Keine Daten für "Statuscodes" gefunden.</div>
+        {% endif %}
+    </div>
+
+</div>
+</body>
+</html>

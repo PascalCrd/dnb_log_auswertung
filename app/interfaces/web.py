@@ -1,0 +1,98 @@
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+
+from app.domain.service_catalog import get_all_service_names
+from app.infrastructure.repository import AnalyticsRepository
+from app.infrastructure.settings import DB_NAME
+
+app = FastAPI(title="DNB Log Auswertung", debug=True)
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
+TEMPLATES_DIR = BASE_DIR / "templates"
+INDEX_TEMPLATE = TEMPLATES_DIR / "index.html"
+
+templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+repository = AnalyticsRepository(DB_NAME)
+
+
+def _merge_service_options() -> list[str]:
+    fixed_services = get_all_service_names()
+    db_services = repository.list_services()
+
+    merged = []
+    seen = set()
+
+    for value in fixed_services + db_services:
+        if not value:
+            continue
+        if value in seen:
+            continue
+        seen.add(value)
+        merged.append(value)
+
+    return merged
+
+
+@app.get("/health", response_class=HTMLResponse)
+def health():
+    return HTMLResponse("<h1>OK</h1>")
+
+
+@app.get("/", response_class=HTMLResponse)
+def index(request: Request):
+    if not TEMPLATES_DIR.exists():
+        return HTMLResponse(
+            f"<h1>Fehler</h1><p>Template-Ordner nicht gefunden: {TEMPLATES_DIR}</p>",
+            status_code=500,
+        )
+
+    if not INDEX_TEMPLATE.exists():
+        return HTMLResponse(
+            f"<h1>Fehler</h1><p>Template-Datei nicht gefunden: {INDEX_TEMPLATE}</p>",
+            status_code=500,
+        )
+
+    filters = {
+        "date_from": request.query_params.get("date_from", ""),
+        "date_to": request.query_params.get("date_to", ""),
+        "dienst": request.query_params.get("dienst", ""),
+        "grain": request.query_params.get("grain", "day"),
+        "sort_by": request.query_params.get("sort_by", "req_total"),
+        "sort_dir": request.query_params.get("sort_dir", "desc"),
+        "limit": request.query_params.get("limit", "200"),
+    }
+
+    try:
+        service_rows = repository.query_service_ranking(filters)
+        requester_rows = repository.query_requester_summary(filters)
+        status_rows = repository.query_status_summary(filters)
+        services = _merge_service_options()
+    except Exception as exc:
+        return HTMLResponse(
+            f"<h1>Datenfehler</h1><pre>{type(exc).__name__}: {exc}</pre>",
+            status_code=500,
+        )
+
+    context = {
+        "request": request,
+        "service_rows": service_rows,
+        "requester_rows": requester_rows,
+        "status_rows": status_rows,
+        "services": services,
+        "filters": filters,
+    }
+
+    try:
+        return templates.TemplateResponse(
+            request,
+            "index.html",
+            context=context,
+        )
+    except Exception as exc:
+        return HTMLResponse(
+            f"<h1>Template-Fehler</h1><pre>{type(exc).__name__}: {exc}</pre>",
+            status_code=500,
+        )

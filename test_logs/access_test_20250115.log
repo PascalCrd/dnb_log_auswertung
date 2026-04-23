@@ -1,0 +1,1 @@
+services.dnb.de 203.0.113.10 - - [15/Jan/2025:10:15:42 +0100] "GET /sru HTTP/1.1" 200 1234 "-" "Mozilla/5.0 (compatible; TestClient/1.0)" LOCAL_IP=10.0.0.5 DURATION=15

@@ -1,0 +1,9 @@
+zeitraum;dienst_name;kategorie;req_total;req_bot;req_ki;req_internal;bytes_total;max_per_minute;max_per_hour;avg_per_minute_observed
+2025-KW13;DNB-Portal;Portal;5026;679;116;0;1145105;194;749;0.7
+2025-KW13;URN-Resolver;Resolver;2466;483;38;8;726544;241;479;0.35
+2025-KW13;MARC21-Service;Dienst;1989;13;2;0;554622;264;912;0.35
+2025-KW13;ZDB-Katalog;Katalog;1289;970;2;0;408258;62;115;0.18
+2025-KW13;DNB-Katalog;Katalog;358;11;0;0;94629;151;299;0.12
+2025-KW13;ZDB LOD;API;205;22;0;0;56609;12;12;0.03
+2025-KW13;DNB LOD / GND;API;8;0;0;0;2266;3;7;0.06
+2025-KW13;DNB Permalink / Digitale Objekte;Resolver/Objekte;5;4;0;0;1676;2;4;0.83
