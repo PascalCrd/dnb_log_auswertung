@@ -18,6 +18,18 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 repository = AnalyticsRepository(DB_NAME)
 
 
+def format_number(value):
+    try:
+        if value is None:
+            return "0"
+        return f"{value:,}".replace(",", ".")
+    except (ValueError, TypeError):
+        return value
+
+
+templates.env.filters["format_number"] = format_number
+
+
 def _merge_service_options() -> list[str]:
     fixed_services = get_all_service_names()
     db_services = repository.list_services()
@@ -69,6 +81,7 @@ def index(request: Request):
         service_rows = repository.query_service_ranking(filters)
         requester_rows = repository.query_requester_summary(filters)
         status_rows = repository.query_status_summary(filters)
+        import_rows = repository.list_processed_files()
         services = _merge_service_options()
     except Exception as exc:
         return HTMLResponse(
@@ -81,6 +94,7 @@ def index(request: Request):
         "service_rows": service_rows,
         "requester_rows": requester_rows,
         "status_rows": status_rows,
+        "import_rows": import_rows,
         "services": services,
         "filters": filters,
     }

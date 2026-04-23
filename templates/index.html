@@ -236,6 +236,24 @@
                 font-size: 24px;
             }
         }
+
+        th.sortable {
+            cursor: pointer;
+            user-select: none;
+        }
+        th.sortable:hover {
+            background: #dfe6ee;
+        }
+        th.sort-asc::after {
+            content: " ▲";
+            font-size: 11px;
+            color: var(--primary);
+        }
+        th.sort-desc::after {
+            content: " ▼";
+            font-size: 11px;
+            color: var(--primary);
+        }
     </style>
 </head>
 <body>
@@ -316,6 +334,36 @@
     </div>
 
     <div class="panel">
+        <h2>Importierte Dateien</h2>
+        {% if import_rows %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Quelldatum</th>
+                        <th>Dateiname</th>
+                        <th>Log-Variante</th>
+                        <th>Importiert am</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for row in import_rows %}
+                    <tr>
+                        <td>{{ row.source_date }}</td>
+                        <td>{{ row.filename }}</td>
+                        <td>{{ row.log_variant or '---' }}</td>
+                        <td>{{ row.processed_at }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty">Bisher wurden keine Log-Dateien importiert.</div>
+        {% endif %}
+    </div>
+
+    <div class="panel">
         <h2>Uebersicht</h2>
         <div class="stats-grid">
             <div class="stat-card">
@@ -343,25 +391,28 @@
                 <h2>Zugriffe pro Dienst</h2>
                 <p>Aggregierte Hauptsicht für den schnellen Test der Anwendung</p>
             </div>
-            <span class="badge">Zeilen: {{ service_rows|length }}</span>
+            <div style="display: flex; gap: 10px; align-items: center;">
+                <button onclick="exportTableToCSV('service-table', 'zugriffe_pro_dienst.csv')" style="background: #27ae60;">CSV exportieren</button>
+                <span class="badge">Zeilen: {{ service_rows|length }}</span>
+            </div>
         </div>
 
         {% if service_rows %}
         <div class="table-wrap">
-            <table>
+            <table id="service-table">
                 <thead>
                     <tr>
-                        <th>Zeitraum</th>
-                        <th>Dienst</th>
-                        <th>Kategorie</th>
-                        <th>Anfragen</th>
-                        <th>Bots</th>
-                        <th>KI</th>
-                        <th>Intern</th>
-                        <th>Bytes</th>
-                        <th>Max/Minute</th>
-                        <th>Max/Stunde</th>
-                        <th>Durchschnitt/Minute</th>
+                        <th class="sortable">Zeitraum</th>
+                        <th class="sortable">Dienst</th>
+                        <th class="sortable">Kategorie</th>
+                        <th class="sortable">Anfragen</th>
+                        <th class="sortable">Bots</th>
+                        <th class="sortable">KI</th>
+                        <th class="sortable">Intern</th>
+                        <th class="sortable">Bytes</th>
+                        <th class="sortable">Max/Minute</th>
+                        <th class="sortable">Max/Stunde</th>
+                        <th class="sortable">Durchschnitt/Minute</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -370,14 +421,14 @@
                         <td>{{ row.zeitraum }}</td>
                         <td>{{ row.dienst_name }}</td>
                         <td>{{ row.kategorie }}</td>
-                        <td>{{ row.req_total }}</td>
-                        <td>{{ row.req_bot }}</td>
-                        <td>{{ row.req_ki }}</td>
-                        <td>{{ row.req_internal }}</td>
-                        <td>{{ row.bytes_total }}</td>
-                        <td>{{ row.max_per_minute }}</td>
-                        <td>{{ row.max_per_hour }}</td>
-                        <td>{{ row.avg_per_minute_observed }}</td>
+                        <td>{{ row.req_total|format_number }}</td>
+                        <td>{{ row.req_bot|format_number }}</td>
+                        <td>{{ row.req_ki|format_number }}</td>
+                        <td>{{ row.req_internal|format_number }}</td>
+                        <td>{{ row.bytes_total|format_number }}</td>
+                        <td>{{ row.max_per_minute|format_number }}</td>
+                        <td>{{ row.max_per_hour|format_number }}</td>
+                        <td>{{ row.avg_per_minute_observed|format_number }}</td>
                     </tr>
                 {% endfor %}
                 </tbody>
@@ -424,7 +475,7 @@
                                 <span class="badge">nein</span>
                             {% endif %}
                         </td>
-                        <td>{{ row.req_total }}</td>
+                        <td>{{ row.req_total|format_number }}</td>
                     </tr>
                 {% endfor %}
                 </tbody>
@@ -462,7 +513,7 @@
                         <td>{{ row.zeitraum }}</td>
                         <td>{{ row.dienst_name }}</td>
                         <td>{{ row.status_code }}</td>
-                        <td>{{ row.req_total }}</td>
+                        <td>{{ row.req_total|format_number }}</td>
                         <td>
                             {% if row.status_code >= 200 and row.status_code < 300 %}
                                 <span class="badge badge-ok">2xx</span>
@@ -487,5 +538,76 @@
     </div>
 
 </div>
+
+<script>
+    function exportTableToCSV(tableId, filename) {
+        const table = document.getElementById(tableId);
+        if (!table) return;
+
+        let csv = [];
+        const rows = table.querySelectorAll("tr");
+
+        for (const row of rows) {
+            const cols = row.querySelectorAll("td, th");
+            const rowData = [];
+            for (const col of cols) {
+                // Remove badges/inner tags for clean text
+                let text = col.innerText.trim().replace(/"/g, '""');
+                if (text.includes(';')) text = `"${text}"`;
+                rowData.push(text);
+            }
+            csv.push(rowData.join(";"));
+        }
+
+        const csvContent = "\uFEFF" + csv.join("\n");
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        const url = URL.createObjectURL(blob);
+        link.setAttribute("href", url);
+        link.setAttribute("download", filename);
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const getCellValue = (tr, idx) => tr.children[idx].innerText || tr.children[idx].textContent;
+
+        const parseVal = (v) => {
+            const s = v.replace(/\./g, '').replace(',', '.').trim();
+            return (s !== '' && !isNaN(s)) ? parseFloat(s) : v.toLowerCase();
+        };
+
+        const comparer = (idx, asc) => (a, b) => {
+            const v1 = parseVal(getCellValue(a, idx));
+            const v2 = parseVal(getCellValue(b, idx));
+            if (typeof v1 === 'number' && typeof v2 === 'number') {
+                return asc ? v1 - v2 : v2 - v1;
+            }
+            return asc ? v1.toString().localeCompare(v2) : v2.toString().localeCompare(v1);
+        };
+
+        document.querySelectorAll('th.sortable').forEach(th => th.addEventListener('click', function() {
+            const table = th.closest('table');
+            const tbody = table.querySelector('tbody');
+            const idx = Array.from(th.parentNode.children).indexOf(th);
+            const asc = th.dataset.asc !== 'true'; // Toggle
+
+            Array.from(tbody.querySelectorAll('tr'))
+                .sort(comparer(idx, asc))
+                .forEach(tr => tbody.appendChild(tr));
+
+            // Reset indicators
+            th.parentNode.querySelectorAll('th').forEach(h => {
+                h.classList.remove('sort-asc', 'sort-desc');
+                if (h !== th) delete h.dataset.asc;
+            });
+
+            th.dataset.asc = asc;
+            th.classList.add(asc ? 'sort-asc' : 'sort-desc');
+        }));
+    });
+</script>
 </body>
 </html>

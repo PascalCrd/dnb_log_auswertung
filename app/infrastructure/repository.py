@@ -554,3 +554,12 @@ class AnalyticsRepository:
             rows = conn.execute(sql, params + [limit]).fetchall()
 
         return [dict(row) for row in rows]
+
+    def list_processed_files(self) -> list[dict]:
+        with self._connect(row_factory=True) as conn:
+            rows = conn.execute("""
+                SELECT source_date, filename, log_variant, processed_at
+                FROM processed_files
+                ORDER BY processed_at DESC
+            """).fetchall()
+        return [dict(row) for row in rows]
