@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, Request, Form
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app.domain.service_catalog import get_all_service_names
@@ -84,6 +84,7 @@ def index(request: Request):
         requester_rows = repository.query_requester_summary(filters)
         status_rows = repository.query_status_summary(filters)
         import_rows = repository.list_processed_files()
+        oldest_date = repository.get_oldest_source_date()
         load_peaks = repository.query_load_peaks(filters)
         avg_per_minute = repository.query_avg_per_minute(filters)
         services = _merge_service_options()
@@ -99,6 +100,7 @@ def index(request: Request):
         "requester_rows": requester_rows,
         "status_rows": status_rows,
         "import_rows": import_rows,
+        "oldest_date": oldest_date,
         "load_peaks": load_peaks,
         "avg_per_minute": avg_per_minute,
         "services": services,
@@ -107,8 +109,8 @@ def index(request: Request):
 
     try:
         return templates.TemplateResponse(
-            request,
-            "index.html",
+            request=request,
+            name="index.html",
             context=context,
         )
     except Exception as exc:
@@ -116,3 +118,9 @@ def index(request: Request):
             f"<h1>Template-Fehler</h1><pre>{type(exc).__name__}: {exc}</pre>",
             status_code=500,
         )
+
+
+@app.post("/imports/loeschen")
+async def delete_import(request: Request, source_date: str = Form(...)):
+    repository.delete_by_date(source_date)
+    return RedirectResponse(url="/?msg=geloescht", status_code=303)

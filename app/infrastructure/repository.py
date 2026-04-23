@@ -561,3 +561,18 @@ class AnalyticsRepository:
                 ORDER BY processed_at DESC
             """).fetchall()
         return [dict(row) for row in rows]
+
+    def get_oldest_source_date(self) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT MIN(source_date) FROM processed_files").fetchone()
+            return row[0] if row and row[0] else None
+
+    def delete_by_date(self, source_date: str):
+        with self._connect() as conn:
+            for table in ["stats_hourly", "status_hourly", "ip_hourly", "processed_files"]:
+                try:
+                    conn.execute(f"DELETE FROM {table} WHERE source_date = ?", (source_date,))
+                except sqlite3.OperationalError:
+                    # Falls eine Tabelle (wie status_hourly) nicht existiert
+                    pass
+            conn.commit()

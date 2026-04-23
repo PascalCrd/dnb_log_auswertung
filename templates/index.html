@@ -557,6 +557,9 @@
                 <div class="cal-day-name">So</div>
                 <!-- calendar cells go here -->
             </div>
+            <div style="margin-top: 12px; text-align: center; border-top: 1px solid var(--border); padding-top: 12px;">
+                <button class="export-btn" onclick="resetImportFilter()">Alle anzeigen</button>
+            </div>
         </div>
         
         <div class="table-card">
@@ -575,6 +578,7 @@
                             <th class="sortable">Dateiname</th>
                             <th class="sortable">Variante</th>
                             <th class="sortable">Importiert am</th>
+                            <th>Aktion</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -584,6 +588,12 @@
                             <td>{{ row.filename }}</td>
                             <td>{{ row.log_variant or '---' }}</td>
                             <td>{{ row.processed_at }}</td>
+                            <td>
+                                <form action="/imports/loeschen" method="post" onsubmit="return confirm('Daten vom {{ row.source_date }} wirklich löschen?')">
+                                    <input type="hidden" name="source_date" value="{{ row.source_date }}">
+                                    <button type="submit" class="export-btn" style="color: #991b1b;">Löschen</button>
+                                </form>
+                            </td>
                         </tr>
                     {% endfor %}
                     </tbody>
@@ -651,7 +661,9 @@
         }
     });
 
-    let currentCalDate = new Date();
+    // Initialize with oldest date from DB or current date
+    let oldestDateStr = "{{ oldest_date or '' }}";
+    let currentCalDate = oldestDateStr ? new Date(oldestDateStr) : new Date();
 
     function renderCalendar() {
         const grid = document.querySelector('.cal-grid');
@@ -701,8 +713,15 @@
                 cell.appendChild(countBadge);
                 
                 cell.onclick = () => filterImportsByDate(dateStr);
+                
+                if (activeImportFilter === dateStr) {
+                    cell.style.outline = "2px solid var(--primary)";
+                    cell.style.outlineOffset = "-2px";
+                }
             } else {
-                if (dateObj < new Date(today.setHours(0,0,0,0))) {
+                const compareDate = new Date(today);
+                compareDate.setHours(0,0,0,0);
+                if (dateObj < compareDate) {
                     cell.classList.add('data-red');
                 } else if (dateObj > today) {
                     cell.classList.add('future-grey');
@@ -721,9 +740,7 @@
     let activeImportFilter = null;
     function filterImportsByDate(dateStr) {
         if (activeImportFilter === dateStr) {
-            // Unfilter
-            activeImportFilter = null;
-            document.querySelectorAll('#imports-table tbody tr').forEach(tr => tr.style.display = '');
+            resetImportFilter();
         } else {
             // Filter
             activeImportFilter = dateStr;
@@ -734,13 +751,26 @@
                     tr.style.display = 'none';
                 }
             });
+            renderCalendar(); // Re-render to show active state
         }
-        // update badge
+        updateImportBadge();
+    }
+
+    function resetImportFilter() {
+        activeImportFilter = null;
+        document.querySelectorAll('#imports-table tbody tr').forEach(tr => tr.style.display = '');
+        updateImportBadge();
+        renderCalendar();
+    }
+
+    function updateImportBadge() {
         let visible = 0;
-        document.querySelectorAll('#imports-table tbody tr').forEach(tr => {
+        const rows = document.querySelectorAll('#imports-table tbody tr');
+        rows.forEach(tr => {
             if(tr.style.display !== 'none') visible++;
         });
-        document.getElementById('imports-count-badge').innerText = visible + ' Zeilen';
+        const badge = document.getElementById('imports-count-badge');
+        if (badge) badge.innerText = visible + ' Zeilen';
     }
 
     document.addEventListener('DOMContentLoaded', function() {
