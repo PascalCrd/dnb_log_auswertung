@@ -160,23 +160,22 @@ class AnalyticsRepository:
 
             conn.commit()
 
-    def is_file_processed(self, path) -> bool:
-        file_path = Path(path)
-        if not file_path.exists():
-            return False
-
-        size = file_path.stat().st_size
+    def is_file_processed(self, filename: str, filesize: int | None = None) -> bool:
         with self._connect() as conn:
-            row = conn.execute(
-                "SELECT 1 FROM processed_files WHERE filename = ? AND filesize = ?",
-                (file_path.name, size),
-            ).fetchone()
+            if filesize is not None and filesize > 0:
+                row = conn.execute(
+                    "SELECT 1 FROM processed_files WHERE filename = ? AND filesize = ?",
+                    (filename, filesize),
+                ).fetchone()
+            else:
+                # Falls keine Größe bekannt oder Remote-Vorschau: Nur nach Name prüfen
+                row = conn.execute(
+                    "SELECT 1 FROM processed_files WHERE filename = ?",
+                    (filename,),
+                ).fetchone()
             return row is not None
 
-    def save_import_batch(self, file_path, entries, source_date: str, log_variant: str | None = None, parse_errors: int = 0):
-        path_obj = Path(file_path)
-        file_size = path_obj.stat().st_size
-
+    def save_import_batch(self, filename: str, filesize: int, entries, source_date: str, log_variant: str | None = None, parse_errors: int = 0, file_path: str = "remote"):
         # Aggregations for the unified stats_hourly table
         # Key: (ts_hour, dienst, source_date, kategorie, requester_group, status_code)
         stats_hourly_data = defaultdict(lambda: {
@@ -289,11 +288,19 @@ class AnalyticsRepository:
                 ))
             
             conn.executemany("""
-                INSERT OR REPLACE INTO stats_hourly (
+                INSERT INTO stats_hourly (
                     ts_hour, dienst, source_date, kategorie, requester_group, status_code,
                     req_total, req_bot, req_ki, req_internal, bytes_total, max_per_minute, max_rps
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(ts_hour, dienst, kategorie, requester_group, status_code) DO UPDATE SET
+                    req_total = req_total + excluded.req_total,
+                    req_bot = req_bot + excluded.req_bot,
+                    req_ki = req_ki + excluded.req_ki,
+                    req_internal = req_internal + excluded.req_internal,
+                    bytes_total = bytes_total + excluded.bytes_total,
+                    max_per_minute = MAX(max_per_minute, excluded.max_per_minute),
+                    max_rps = MAX(max_rps, excluded.max_rps)
             """, stats_hourly_rows)
 
             # ip_hourly
@@ -303,18 +310,31 @@ class AnalyticsRepository:
                 ip_hourly_rows.append((ts_hour, dienst, day, ip, count, max_rps))
             
             conn.executemany("""
-                INSERT OR REPLACE INTO ip_hourly (ts_hour, dienst, source_date, ip, count, max_rps)
+                INSERT INTO ip_hourly (ts_hour, dienst, source_date, ip, count, max_rps)
                 VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(ts_hour, dienst, ip) DO UPDATE SET
+                    count = count + excluded.count,
+                    max_rps = MAX(max_rps, excluded.max_rps)
             """, ip_hourly_rows)
 
             # Rest of the tables (Legacy)
             conn.executemany("""
-                INSERT OR REPLACE INTO service_minutely (
+                INSERT INTO service_minutely (
                     ts_minute, source_date, dienst_key, dienst_name, kategorie,
                     req_total, req_bot, req_ki, req_internal, bytes_total,
                     status_2xx, status_3xx, status_4xx, status_5xx
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(ts_minute, dienst_key, source_date) DO UPDATE SET
+                    req_total = req_total + excluded.req_total,
+                    req_bot = req_bot + excluded.req_bot,
+                    req_ki = req_ki + excluded.req_ki,
+                    req_internal = req_internal + excluded.req_internal,
+                    bytes_total = bytes_total + excluded.bytes_total,
+                    status_2xx = status_2xx + excluded.status_2xx,
+                    status_3xx = status_3xx + excluded.status_3xx,
+                    status_4xx = status_4xx + excluded.status_4xx,
+                    status_5xx = status_5xx + excluded.status_5xx
             """, [
                 (ts_m, d, dk, dn, cat, v["req_total"], v["req_bot"], v["req_ki"], v["req_internal"], v["bytes_total"], v["status_2xx"], v["status_3xx"], v["status_4xx"], v["status_5xx"])
                 for (ts_m, d, dk, dn, cat), v in minute_stats.items()
@@ -326,19 +346,43 @@ class AnalyticsRepository:
                 service_daily_rows.append((day, service_key, service_name, category, values["req_total"], values["req_bot"], values["req_ki"], values["req_internal"], values["bytes_total"], values["active_minutes"], dur, values["max_per_minute"], max(values["hours"].values()) if values["hours"] else 0))
 
             conn.executemany("""
-                INSERT OR REPLACE INTO service_daily (
+                INSERT INTO service_daily (
                     source_date, dienst_key, dienst_name, kategorie,
                     req_total, req_bot, req_ki, req_internal, bytes_total,
                     active_minutes, observed_minutes, max_per_minute, max_per_hour
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(source_date, dienst_key) DO UPDATE SET
+                    req_total = req_total + excluded.req_total,
+                    req_bot = req_bot + excluded.req_bot,
+                    req_ki = req_ki + excluded.req_ki,
+                    req_internal = req_internal + excluded.req_internal,
+                    bytes_total = bytes_total + excluded.bytes_total,
+                    active_minutes = MAX(active_minutes, excluded.active_minutes),
+                    observed_minutes = MAX(observed_minutes, excluded.observed_minutes),
+                    max_per_minute = MAX(max_per_minute, excluded.max_per_minute),
+                    max_per_hour = MAX(max_per_hour, excluded.max_per_hour)
             """, service_daily_rows)
 
-            conn.executemany("INSERT OR REPLACE INTO requester_daily VALUES (?, ?, ?, ?, ?, ?, ?)", [ (k[0], k[1], k[2], k[3], k[4], k[5], v) for k, v in requester_daily.items() ])
-            conn.executemany("INSERT OR REPLACE INTO network_daily VALUES (?, ?, ?, ?, ?)", [ (k[0], k[1], k[2], k[3], v) for k, v in network_daily.items() ])
-            conn.executemany("INSERT OR REPLACE INTO status_daily VALUES (?, ?, ?, ?, ?)", [ (k[0], k[1], k[2], k[3], v) for k, v in status_daily.items() ])
+            conn.executemany("""
+                INSERT INTO requester_daily VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(source_date, dienst_key, requester_group, requester_type, is_ki) DO UPDATE SET
+                    req_total = req_total + excluded.req_total
+            """, [ (k[0], k[1], k[2], k[3], k[4], k[5], v) for k, v in requester_daily.items() ])
+            
+            conn.executemany("""
+                INSERT INTO network_daily VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(source_date, dienst_key, ip_range) DO UPDATE SET
+                    req_total = req_total + excluded.req_total
+            """, [ (k[0], k[1], k[2], k[3], v) for k, v in network_daily.items() ])
+            
+            conn.executemany("""
+                INSERT INTO status_daily VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(source_date, dienst_key, status_code) DO UPDATE SET
+                    req_total = req_total + excluded.req_total
+            """, [ (k[0], k[1], k[2], k[3], v) for k, v in status_daily.items() ])
 
-            conn.execute("INSERT INTO processed_files (filename, filesize, source_date, file_path, log_variant, parsed_entries, relevant_entries, parse_errors) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (path_obj.name, file_size, source_date, str(path_obj), log_variant, len(entries), relevant_entries, parse_errors))
+            conn.execute("INSERT INTO processed_files (filename, filesize, source_date, file_path, log_variant, parsed_entries, relevant_entries, parse_errors) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (filename, filesize, source_date, file_path, log_variant, len(entries), relevant_entries, parse_errors))
             conn.commit()
 
     def _sanitize_limit(self, filters: dict) -> int:

@@ -2,15 +2,34 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from app.infrastructure.parser import read_log_file
-from app.infrastructure.repository import AnalyticsRepository
+from app.infrastructure.parser import read_log_file, read_log_stream
+from app.infrastructure.remote_storage import list_remote_files, download_file_stream
 
 
 DATE_RE = re.compile(r"(\d{8})")
 
 
+def _parse_apache_size(size_str: str) -> int:
+    if not size_str or size_str == "---":
+        return 0
+
+    match = re.match(r"(\d+\.?\d*)([KMG]?)", size_str)
+    if not match:
+        return 0
+
+    val = float(match.group(1))
+    unit = match.group(2)
+
+    if unit == "K": val *= 1024
+    elif unit == "M": val *= 1024 * 1024
+    elif unit == "G": val *= 1024 * 1024 * 1024
+
+    return int(val)
+
+
 def _extract_log_variant(filename: str) -> str | None:
-    match = re.search(r"prod([A-Za-z0-9]{4})", filename)
+    # Sucht nach dem Servernamen-Teil, z.B. .prodchi0. oder .prodwap0.
+    match = re.search(r"\.prod([A-Za-z0-9]+)\.", filename)
     return match.group(1).lower() if match else None
 
 
@@ -82,12 +101,13 @@ def import_logs(
         print(f"Dateien ohne erkennbares Datum uebersprungen: {skipped_without_date}")
 
     for file_path in selected_files:
-        if repository.is_file_processed(file_path):
-            print(f" Uebersprungen (bereits verarbeitet): {file_path.name}")
-            continue
-
         source_date_raw = _extract_source_date_raw(file_path.name)
         if source_date_raw is None:
+            continue
+
+        file_size = file_path.stat().st_size
+        if repository.is_file_processed(file_path.name, file_size):
+            print(f" Uebersprungen (bereits verarbeitet): {file_path.name}")
             continue
 
         source_date = _format_yyyymmdd(source_date_raw)
@@ -103,16 +123,72 @@ def import_logs(
         try:
             entries, errors = read_log_file(file_path)
             repository.save_import_batch(
-                file_path=file_path,
+                filename=file_path.name,
+                filesize=file_size,
                 entries=entries,
                 source_date=source_date,
                 log_variant=log_variant,
                 parse_errors=errors,
+                file_path=str(file_path)
             )
             imported_files += 1
             imported_entries += len(entries)
             print(f" OK ({len(entries):,} Eintraege, {errors:,} Parsing-Fehler)")
         except Exception as exc:
             print(f" FEHLER: {exc}")
+
+    return imported_files, imported_entries
+
+
+def fetch_remote_file_list(url, username, password, repository: AnalyticsRepository):
+    remote_files = list_remote_files(url, username, password)
+    result = []
+    for f in remote_files:
+        size_bytes = _parse_apache_size(f["size"])
+        # WICHTIG: Hier rufen wir is_file_processed nur mit dem Namen auf (size=None),
+        # da die Größe im HTML-Listing ungenau/gerundet ist.
+        f["processed"] = repository.is_file_processed(f["name"])
+        f["size_bytes"] = size_bytes
+        result.append(f)
+    return result
+
+
+def import_remote_logs(
+    selected_files: list[dict],
+    url, username, password,
+    repository: AnalyticsRepository,
+    progress_callback=None
+) -> tuple[int, int]:
+    imported_files = 0
+    imported_entries = 0
+
+    for i, file_info in enumerate(selected_files):
+        if progress_callback:
+            progress_callback(file_info["name"], i + 1, len(selected_files))
+
+        source_date_raw = _extract_source_date_raw(file_info["name"])
+        if source_date_raw is None:
+            continue
+
+        source_date = _format_yyyymmdd(source_date_raw)
+        log_variant = _extract_log_variant(file_info["name"])
+
+        try:
+            stream = download_file_stream(file_info["url"], username, password)
+            entries, errors = read_log_stream(stream, file_info["name"])
+
+            repository.save_import_batch(
+                filename=file_info["name"],
+                filesize=file_info["size_bytes"],
+                entries=entries,
+                source_date=source_date,
+                log_variant=log_variant,
+                parse_errors=errors,
+                file_path=file_info["url"]
+            )
+            imported_files += 1
+            imported_entries += len(entries)
+        except Exception as exc:
+            print(f" Fehler beim Import von {file_info['name']}: {exc}")
 
     return imported_files, imported_entries

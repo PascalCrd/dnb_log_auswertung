@@ -6,7 +6,8 @@ from fastapi.templating import Jinja2Templates
 
 from app.domain.service_catalog import get_required_service_names
 from app.infrastructure.repository import AnalyticsRepository
-from app.infrastructure.settings import DB_NAME
+from app.infrastructure.settings import DB_NAME, DEFAULT_REMOTE_URL
+from app.application.import_service import fetch_remote_file_list, import_remote_logs
 
 app = FastAPI(title="DNB Log Auswertung", debug=True)
 
@@ -106,6 +107,7 @@ def index(request: Request):
         "avg_per_minute": avg_per_minute,
         "services": services,
         "filters": filters,
+        "default_remote_url": DEFAULT_REMOTE_URL,
     }
 
     try:
@@ -144,6 +146,43 @@ def api_charts(request: Request):
         }
     except Exception as exc:
         return {"error": str(exc)}
+
+
+@app.post("/remote/list")
+async def remote_list(url: str = Form(...), username: str = Form(...), password: str = Form(...)):
+    try:
+        files = fetch_remote_file_list(url, username, password, repository)
+        return {"success": True, "files": files}
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
+
+
+@app.post("/remote/import")
+async def remote_import(
+    url: str = Form(...), 
+    username: str = Form(...), 
+    password: str = Form(...),
+    filenames: str = Form(...) # comma-separated
+):
+    try:
+        all_files = fetch_remote_file_list(url, username, password, repository)
+        selected_names = set(filenames.split(","))
+        selected_files = [f for f in all_files if f["name"] in selected_names]
+        
+        if not selected_files:
+            return {"success": False, "error": "Keine Dateien ausgewählt."}
+            
+        imported_files, imported_entries = import_remote_logs(
+            selected_files, url, username, password, repository
+        )
+        
+        return {
+            "success": True, 
+            "imported_files": imported_files, 
+            "imported_entries": imported_entries
+        }
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
 
 
 @app.post("/imports/loeschen")
