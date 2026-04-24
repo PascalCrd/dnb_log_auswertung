@@ -553,6 +553,71 @@ class AnalyticsRepository:
 
         return [dict(row) for row in rows]
 
+    def query_chart_data(self, filters: dict) -> list[dict]:
+        grain = (filters.get("grain") or "day").strip().lower()
+        
+        if grain == "hour":
+            period_expr = "ts_hour"
+        elif grain == "week":
+            period_expr = "strftime('%Y-W%W', ts_hour)"
+        elif grain == "month":
+            period_expr = "strftime('%Y-%m', ts_hour)"
+        else:
+            period_expr = "strftime('%Y-%m-%d', ts_hour)"
+
+        where_sql, params = self._common_filters(filters, "source_date", "dienst", "requester_group")
+
+        sql = f"""
+            SELECT
+                {period_expr} AS zeitraum,
+                dienst AS dienst_name,
+                SUM(req_total) AS req_total,
+                SUM(req_bot) AS req_bot,
+                SUM(req_ki) AS req_ki
+            FROM stats_hourly
+            {where_sql}
+            GROUP BY zeitraum, dienst_name
+            ORDER BY zeitraum ASC
+        """
+        with self._connect(row_factory=True) as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [dict(row) for row in rows]
+
+    def query_peaks_series(self, filters: dict) -> list[dict]:
+        where_sql, params = self._common_filters(filters, "source_date", "dienst")
+        
+        sql = f"""
+            SELECT 
+                ts_hour AS zeitraum,
+                SUM(req_total) AS req_count,
+                MAX(max_rps) AS peak_rps
+            FROM stats_hourly
+            {where_sql}
+            GROUP BY ts_hour
+            ORDER BY ts_hour ASC
+        """
+        with self._connect(row_factory=True) as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [dict(row) for row in rows]
+
+    def query_heatmap_data(self, filters: dict) -> list[dict]:
+        where_sql, params = self._common_filters(filters, "source_date", "dienst")
+        
+        # In SQLite: strftime('%w', ...) returns 0-6 (Sunday is 0)
+        # We want Mo=0, So=6
+        sql = f"""
+            SELECT 
+                (CAST(strftime('%w', ts_hour) AS INTEGER) + 6) % 7 AS weekday,
+                CAST(strftime('%H', ts_hour) AS INTEGER) AS hour,
+                SUM(req_total) AS req_total
+            FROM stats_hourly
+            {where_sql}
+            GROUP BY weekday, hour
+        """
+        with self._connect(row_factory=True) as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [dict(row) for row in rows]
+
     def list_processed_files(self) -> list[dict]:
         with self._connect(row_factory=True) as conn:
             rows = conn.execute("""

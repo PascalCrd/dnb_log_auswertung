@@ -121,6 +121,31 @@ def index(request: Request):
         )
 
 
+@app.get("/api/charts")
+def api_charts(request: Request):
+    filters = {
+        "date_from": request.query_params.get("date_from", ""),
+        "date_to": request.query_params.get("date_to", ""),
+        "dienst": request.query_params.get("dienst", ""),
+        "ua_group": request.query_params.get("ua_group", ""),
+        "ip": request.query_params.get("ip", ""),
+        "grain": request.query_params.get("grain", "day"),
+    }
+    
+    try:
+        overview_series = repository.query_chart_data(filters)
+        peaks_series = repository.query_peaks_series(filters)
+        heatmap_data = repository.query_heatmap_data(filters)
+        
+        return {
+            "overview_series": overview_series,
+            "peaks_series": peaks_series,
+            "heatmap_data": heatmap_data,
+        }
+    except Exception as exc:
+        return {"error": str(exc)}
+
+
 @app.post("/imports/loeschen")
 async def delete_import(request: Request, source_date: str = Form(...)):
     repository.delete_by_date(source_date)

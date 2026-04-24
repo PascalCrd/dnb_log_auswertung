@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DNB Log Auswertung</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
     <style>
         :root {
             --bg: #f8fafc;
@@ -193,6 +194,61 @@
         th.sort-asc::after { content: " ▲"; color: var(--primary); font-size: 10px; }
         th.sort-desc::after { content: " ▼"; color: var(--primary); font-size: 10px; }
 
+        /* Chart Styles */
+        .chart-container {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px;
+            margin-bottom: 20px;
+            box-shadow: var(--shadow);
+        }
+        .chart-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        @media (max-width: 1100px) {
+            .chart-row { grid-template-columns: 1fr; }
+        }
+        
+        /* Heatmap Styles */
+        .heatmap-container {
+            padding: 10px;
+            overflow-x: auto;
+        }
+        .heatmap-grid {
+            display: grid;
+            grid-template-columns: 100px repeat(24, 1fr);
+            gap: 2px;
+            min-width: 800px;
+        }
+        .heatmap-cell {
+            aspect-ratio: 1;
+            border-radius: 2px;
+            background: #f1f5f9;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 9px;
+            color: transparent;
+            transition: all 0.2s;
+        }
+        .heatmap-cell:hover { color: #000; font-weight: bold; }
+        .heatmap-label {
+            font-size: 12px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+        }
+        .heatmap-header {
+            font-size: 11px;
+            color: var(--text-muted);
+            text-align: center;
+            padding-bottom: 4px;
+        }
+
         /* Calendar styles */
         .calendar-container {
             background: var(--surface);
@@ -313,6 +369,36 @@
             background: #f8fafc;
             text-transform: uppercase;
         }
+
+        /* Collapsible Styles */
+        .collapsible-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 16px;
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            cursor: pointer;
+            margin-bottom: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-muted);
+            user-select: none;
+            transition: background 0.2s;
+            box-shadow: var(--shadow);
+        }
+        .collapsible-header:hover {
+            background: var(--accent-bg);
+        }
+        .collapsible-content {
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+            max-height: 2000px;
+        }
+        .collapsible-content.collapsed {
+            max-height: 0;
+        }
     </style>
 </head>
 <body>
@@ -396,10 +482,25 @@
         </form>
     </div>
 
-    <!-- Tab: Übersicht -->
     <div id="content-uebersicht" class="tab-content active">
-        <div class="chart-placeholder" id="chart-uebersicht">
-            <span>Grafische Auswertung folgt</span>
+        <div class="collapsible-header" onclick="toggleCollapsible('uebersicht-charts-wrap', 'uebersicht-arrow')">
+            <span>Grafische Auswertung</span>
+            <span id="uebersicht-arrow">▲</span>
+        </div>
+        <div id="uebersicht-charts-wrap" class="collapsible-content">
+            <div id="uebersicht-charts-container">
+                <div class="chart-row" id="uebersicht-all-charts">
+                    <div class="chart-container">
+                        <canvas id="canvas-uebersicht-top10" style="width:100%; height:350px;"></canvas>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="canvas-uebersicht-donut" style="width:100%; height:350px;"></canvas>
+                    </div>
+                </div>
+                <div class="chart-container" id="uebersicht-single-chart" style="display:none;">
+                    <canvas id="canvas-uebersicht-line-single" style="width:100%; height:350px;"></canvas>
+                </div>
+            </div>
         </div>
         <div class="table-card">
             <div class="table-header">
@@ -447,8 +548,20 @@
 
     <!-- Tab: Peaks -->
     <div id="content-peaks" class="tab-content">
-        <div class="chart-placeholder" id="chart-peaks">
-            <span>Grafische Auswertung folgt</span>
+        <div class="collapsible-header" onclick="toggleCollapsible('peaks-charts-wrap', 'peaks-arrow')">
+            <span>Grafische Auswertung</span>
+            <span id="peaks-arrow">▲</span>
+        </div>
+        <div id="peaks-charts-wrap" class="collapsible-content">
+            <div id="peaks-charts-container">
+                <div class="chart-container">
+                    <canvas id="canvas-peaks-line" style="width:100%; height:300px;"></canvas>
+                </div>
+                <div class="chart-container">
+                    <div class="table-header"><h2>Heatmap: Anfragen nach Wochentag & Uhrzeit</h2></div>
+                    <div class="heatmap-container" id="heatmap-wrap"></div>
+                </div>
+            </div>
         </div>
         <div class="table-card">
             <div class="table-header">
@@ -699,6 +812,22 @@
         filter.style.display = (tabId === 'imports') ? 'none' : 'block';
 
         localStorage.setItem('dnb_active_tab', tabId);
+    }
+
+    // Collapsible logic
+    let collapsibleStates = {
+        'uebersicht': true,
+        'peaks': true
+    };
+
+    function toggleCollapsible(wrapId, arrowId) {
+        const wrap = document.getElementById(wrapId);
+        const arrow = document.getElementById(arrowId);
+        const isCollapsed = wrap.classList.toggle('collapsed');
+        arrow.innerText = isCollapsed ? '▼' : '▲';
+        
+        if (wrapId === 'uebersicht-charts-wrap') collapsibleStates.uebersicht = !isCollapsed;
+        if (wrapId === 'peaks-charts-wrap') collapsibleStates.peaks = !isCollapsed;
     }
 
     // CSV export
@@ -1025,6 +1154,253 @@
                 hideListbox();
             }
         });
+
+        // --- Chart logic ---
+        let charts = {};
+
+        async function fetchAndRenderCharts() {
+            // Destroy existing charts
+            Object.values(charts).forEach(c => c.destroy());
+            charts = {};
+
+            const params = new URLSearchParams(window.location.search);
+            const response = await fetch('/api/charts?' + params.toString());
+            const data = await response.json();
+
+            if (data.error) {
+                console.error("Chart data error:", data.error);
+                return;
+            }
+
+            const ovData = data.overview_series;
+            const filteredDienst = params.get('dienst');
+            
+            // New logic for Übersicht
+            const allChartsRow = document.getElementById('uebersicht-all-charts');
+            const singleChartContainer = document.getElementById('uebersicht-single-chart');
+            
+            if (!filteredDienst) {
+                // Alle Dienste
+                allChartsRow.style.display = 'grid';
+                singleChartContainer.style.display = 'none';
+                
+                // Chart 1: Top 10 Services (Horizontal Bar)
+                const barCtx = document.getElementById('canvas-uebersicht-top10').getContext('2d');
+                const serviceTotals = {};
+                ovData.forEach(d => {
+                    serviceTotals[d.dienst_name] = (serviceTotals[d.dienst_name] || 0) + d.req_total;
+                });
+                const sorted = Object.entries(serviceTotals).sort((a,b) => b[1] - a[1]).slice(0, 10);
+                
+                charts.uebersichtTop10 = new Chart(barCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: sorted.map(s => s[0]),
+                        datasets: [{
+                            label: 'Anfragen',
+                            data: sorted.map(s => s[1]),
+                            backgroundColor: '#2563eb'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        indexAxis: 'y',
+                        plugins: { 
+                            title: { display: true, text: 'Top 10 Dienste' },
+                            legend: { display: false }
+                        }
+                    }
+                });
+
+                // Chart 2: Donut (Anteile)
+                const donutCtx = document.getElementById('canvas-uebersicht-donut').getContext('2d');
+                let totalReq = 0, totalBot = 0, totalKi = 0;
+                ovData.forEach(d => {
+                    totalReq += d.req_total;
+                    totalBot += d.req_bot;
+                    totalKi += d.req_ki;
+                });
+                
+                const normal = totalReq - totalBot;
+                const regBot = totalBot - totalKi;
+                const ki = totalKi;
+                
+                charts.uebersichtDonut = new Chart(donutCtx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Normal', 'Bots', 'KI'],
+                        datasets: [{
+                            data: [normal, regBot, ki],
+                            backgroundColor: ['#2563eb', '#f87171', '#fbbf24']
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            title: { display: true, text: 'Anteile am Gesamtvolumen' },
+                            legend: {
+                                position: 'bottom',
+                                labels: {
+                                    generateLabels: (chart) => {
+                                        const data = chart.data;
+                                        if (data.labels.length && data.datasets.length) {
+                                            return data.labels.map((label, i) => {
+                                                const value = data.datasets[0].data[i];
+                                                const percentage = totalReq > 0 ? ((value / totalReq) * 100).toFixed(1) : 0;
+                                                const formattedValue = new Intl.NumberFormat('de-DE').format(value);
+                                                return {
+                                                    text: `${label}: ${formattedValue} (${percentage}%)`,
+                                                    fillStyle: data.datasets[0].backgroundColor[i],
+                                                    hidden: isNaN(data.datasets[0].data[i]),
+                                                    index: i
+                                                };
+                                            });
+                                        }
+                                        return [];
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            } else {
+                // Single Service
+                allChartsRow.style.display = 'none';
+                singleChartContainer.style.display = 'block';
+                
+                const lineCtx = document.getElementById('canvas-uebersicht-line-single').getContext('2d');
+                const timePoints = [...new Set(ovData.map(d => d.zeitraum))].sort();
+                
+                const normalData = timePoints.map(t => {
+                    const entries = ovData.filter(d => d.zeitraum === t);
+                    const total = entries.reduce((sum, d) => sum + d.req_total, 0);
+                    const bots = entries.reduce((sum, d) => sum + d.req_bot, 0);
+                    return total - bots;
+                });
+                const botData = timePoints.map(t => {
+                    const entries = ovData.filter(d => d.zeitraum === t);
+                    const bots = entries.reduce((sum, d) => sum + d.req_bot, 0);
+                    const ki = entries.reduce((sum, d) => sum + d.req_ki, 0);
+                    return bots - ki;
+                });
+                const kiData = timePoints.map(t => {
+                    const entries = ovData.filter(d => d.zeitraum === t);
+                    return entries.reduce((sum, d) => sum + d.req_ki, 0);
+                });
+
+                charts.uebersichtLineSingle = new Chart(lineCtx, {
+                    type: 'line',
+                    data: {
+                        labels: timePoints,
+                        datasets: [
+                            {
+                                label: 'Normal',
+                                data: normalData,
+                                borderColor: '#2563eb',
+                                tension: 0.3,
+                                fill: false
+                            },
+                            {
+                                label: 'Bots',
+                                data: botData,
+                                borderColor: '#f87171',
+                                borderDash: [5, 5],
+                                tension: 0.3,
+                                fill: false
+                            },
+                            {
+                                label: 'KI',
+                                data: kiData,
+                                borderColor: '#fbbf24',
+                                borderDash: [5, 5],
+                                tension: 0.3,
+                                fill: false
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { title: { display: true, text: `Zeitverlauf: ${filteredDienst}` } },
+                        scales: { y: { beginAtZero: true } }
+                    }
+                });
+            }
+
+            // 3. Peaks Line Chart
+            const peaksCtx = document.getElementById('canvas-peaks-line').getContext('2d');
+            const peaksData = data.peaks_series;
+            charts.peaksLine = new Chart(peaksCtx, {
+                type: 'line',
+                data: {
+                    labels: peaksData.map(d => d.zeitraum),
+                    datasets: [{
+                        label: 'Peak RPS',
+                        data: peaksData.map(d => d.peak_rps),
+                        borderColor: '#dc2626',
+                        backgroundColor: 'rgba(220, 38, 38, 0.1)',
+                        fill: true,
+                        tension: 0.2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { title: { display: true, text: 'Lastspitzen (Peak RPS)' } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+
+            // 4. Heatmap
+            renderHeatmap(data.heatmap_data);
+        }
+
+        function renderHeatmap(hData) {
+            const wrap = document.getElementById('heatmap-wrap');
+            wrap.innerHTML = '';
+            const grid = document.createElement('div');
+            grid.className = 'heatmap-grid';
+            
+            // Header (Hours)
+            grid.appendChild(document.createElement('div')); // Corner
+            for(let h=0; h<24; h++) {
+                const hDiv = document.createElement('div');
+                hDiv.className = 'heatmap-header';
+                hDiv.innerText = String(h).padStart(2, '0');
+                grid.appendChild(hDiv);
+            }
+
+            const days = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+            const maxVal = Math.max(...hData.map(d => d.req_total), 1);
+
+            for(let d=0; d<7; d++) {
+                const label = document.createElement('div');
+                label.className = 'heatmap-label';
+                label.innerText = days[d];
+                grid.appendChild(label);
+
+                for(let h=0; h<24; h++) {
+                    const entry = hData.find(item => item.weekday === d && item.hour === h);
+                    const val = entry ? entry.req_total : 0;
+                    const cell = document.createElement('div');
+                    cell.className = 'heatmap-cell';
+                    cell.innerText = val;
+                    cell.title = `${days[d]}, ${h}:00 Uhr: ${val} Anfragen`;
+                    
+                    const alpha = val > 0 ? (val / maxVal * 0.8) + 0.1 : 0;
+                    cell.style.backgroundColor = `rgba(37, 99, 235, ${alpha})`;
+                    if (alpha > 0.5) cell.style.color = '#fff';
+
+                    grid.appendChild(cell);
+                }
+            }
+            wrap.appendChild(grid);
+        }
+
+        // Initial render
+        fetchAndRenderCharts();
     });
 </script>
 </body>
