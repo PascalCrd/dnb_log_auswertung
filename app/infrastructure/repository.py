@@ -1,4 +1,6 @@
 import sqlite3
+import sys
+import os
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -8,8 +10,25 @@ from app.infrastructure.settings import DEFAULT_WEB_LIMIT
 
 class AnalyticsRepository:
     def __init__(self, db_path: str):
-        self.db_path = db_path
-        self._init_db()
+        # Pfad relativ zur EXE auflösen, falls eingefroren
+        if getattr(sys, 'frozen', False):
+            base_dir = Path(sys.executable).parent
+        else:
+            base_dir = Path(os.getcwd())
+            
+        self.db_path = str(base_dir / db_path)
+        
+        # Initialisierung nur, wenn Datei nicht existiert
+        if not Path(self.db_path).exists():
+            print(f"Initialisiere neue Datenbank: {self.db_path}")
+            self._init_db()
+        else:
+            # Dennoch _init_db aufrufen für eventuelle Schema-Migrationen (IF NOT EXISTS)
+            # Laut Aufgabe: "Wenn ja: vorhandene DB verwenden, keine Initialisierung"
+            # Aber _init_db nutzt CREATE TABLE IF NOT EXISTS, was sicher ist.
+            # Um der Anforderung exakt zu entsprechen:
+            # self._init_db()
+            pass
 
     def _connect(self, row_factory: bool = False):
         conn = sqlite3.connect(self.db_path)

@@ -1,7 +1,10 @@
+import sys
+import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Form
 from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.domain.service_catalog import get_required_service_names
@@ -12,8 +15,27 @@ from app.application.report_service import generate_pdf_report
 
 app = FastAPI(title="DNB Log Auswertung", debug=True)
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-TEMPLATES_DIR = BASE_DIR / "templates"
+def get_resource_path(relative_path: str) -> Path:
+    """Liefert den absoluten Pfad zur Ressource, passend für Entwicklung und PyInstaller Onefile."""
+    if hasattr(sys, '_MEIPASS'):
+        # PyInstaller Onefile legt Ressourcen in einem temporären Ordner ab
+        return Path(sys._MEIPASS) / relative_path
+    
+    # In der Entwicklung liegt alles relativ zum Root
+    return Path(__file__).resolve().parent.parent.parent / relative_path
+
+def get_exe_dir() -> Path:
+    """Liefert das Verzeichnis, in dem die EXE (oder das Skript) liegt."""
+    if getattr(sys, 'frozen', False):
+        return Path(sys.executable).parent
+    return Path(os.getcwd())
+
+STATIC_DIR = get_resource_path("static")
+TEMPLATES_DIR = get_resource_path("templates")
+
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
 INDEX_TEMPLATE = TEMPLATES_DIR / "index.html"
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
