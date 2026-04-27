@@ -3,6 +3,7 @@ from pathlib import Path
 
 from app.infrastructure.repository import AnalyticsRepository
 from app.infrastructure.report_writer import render_text_table
+from app.infrastructure.pdf_export import PDFExporter
 
 
 def _write_csv(path: Path, rows: list[dict]):
@@ -73,3 +74,8 @@ def create_standard_reports(repository: AnalyticsRepository, target_dir: str = "
         created.extend([str(csv_path), str(txt_path)])
 
     return created
+
+
+def generate_pdf_report(repository: AnalyticsRepository, filters: dict, output_path: str | Path):
+    exporter = PDFExporter(repository)
+    return exporter.generate(filters, output_path)

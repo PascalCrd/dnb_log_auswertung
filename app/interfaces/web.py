@@ -1,13 +1,14 @@
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Form
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse
 from fastapi.templating import Jinja2Templates
 
 from app.domain.service_catalog import get_required_service_names
 from app.infrastructure.repository import AnalyticsRepository
 from app.infrastructure.settings import DB_NAME, DEFAULT_REMOTE_URL
 from app.application.import_service import fetch_remote_file_list, import_remote_logs
+from app.application.report_service import generate_pdf_report
 
 app = FastAPI(title="DNB Log Auswertung", debug=True)
 
@@ -146,6 +147,36 @@ def api_charts(request: Request):
         }
     except Exception as exc:
         return {"error": str(exc)}
+
+
+@app.get("/api/pdf_export")
+async def api_pdf_export(request: Request):
+    filters = {
+        "date_from": request.query_params.get("date_from", ""),
+        "date_to": request.query_params.get("date_to", ""),
+        "dienst": request.query_params.get("dienst", ""),
+        "ua_group": request.query_params.get("ua_group", ""),
+        "ip": request.query_params.get("ip", ""),
+    }
+    
+    from datetime import datetime
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"dnb_bericht_{timestamp}.pdf"
+    
+    # We use a temporary file or a dedicated directory
+    tmp_dir = Path("berichte")
+    tmp_dir.mkdir(exist_ok=True)
+    output_path = tmp_dir / filename
+    
+    try:
+        generate_pdf_report(repository, filters, output_path)
+        return FileResponse(
+            path=output_path,
+            filename=filename,
+            media_type="application/pdf"
+        )
+    except Exception as exc:
+        return HTMLResponse(f"<h1>Export-Fehler</h1><pre>{exc}</pre>", status_code=500)
 
 
 @app.post("/remote/list")

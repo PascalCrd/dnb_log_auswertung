@@ -409,7 +409,10 @@
             <h1>DNB Log Auswertung</h1>
             <p>Lokale Analyse der Webserver-Zugriffe</p>
         </div>
-        <div class="badge">Datenstand: {{ import_rows[0].processed_at if import_rows else 'Keine Daten' }}</div>
+        <div style="display: flex; align-items: center; gap: 12px;">
+            <button class="primary" onclick="exportPDF()" style="font-size: 13px; padding: 6px 12px;">PDF exportieren</button>
+            <div class="badge">Datenstand: {{ import_rows[0].processed_at if import_rows else 'Keine Daten' }}</div>
+        </div>
     </div>
 
     <div class="tabs" id="main-tabs">
@@ -880,6 +883,11 @@
 </div>
 
 <script>
+    function exportPDF() {
+        const params = new URLSearchParams(window.location.search);
+        window.open('/api/pdf_export?' + params.toString(), '_blank');
+    }
+
     // Tab switching
     function showTab(tabId) {
         const btnMap = { 'uebersicht': 0, 'peaks': 1, 'avg': 2, 'requesters': 3, 'status': 4, 'imports': 5 };
